@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_TOOLKIT = "343b6d8901723b37ce568b2418c5df4e1fe1d223"
-PUBLISHED_GENERATED = "d2552e199cb8d94484ee589d151a41faf52b83c231aa7f241151d19c820689aa"
+PUBLISHED_GENERATED = "9b5b2c135ac1244696e18d40e01da5d14d997531cf428550db4adb5bb363d539"
 SCHEMA = 1
 EXTENSIONS = {".c", ".h", ".m", ".mm", ".inc"}
 EXTRA_GENERATED = {"bw_ocean_native.inc"}

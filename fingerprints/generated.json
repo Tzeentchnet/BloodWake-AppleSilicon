@@ -1,186 +1,189 @@
 {
  "format": 1,
  "game": "Blood Wake",
- "made": "2026-10-28",
+ "made": "2026-12-25",
  "toolkit_commit": "343b6d8901723b37ce568b2418c5df4e1fe1d223",
- "python": "3.13.15",
+ "python": "3.13.17",
  "capstone": "5.0.9",
  "pipeline": "tools/run_pipeline.py --to recomp --seeds names/icall_seeds.json --no-cached-names --no-names",
  "names": "none: functions keep their sub_ names (names/bw_names.json is not public)",
  "runs": [
   {
-   "seconds": 542,
-   "pipeline_seconds": 541,
-   "total_sha256": "d2552e199cb8d94484ee589d151a41faf52b83c231aa7f241151d19c820689aa"
+   "toolkit_commit": "343b6d8901723b37ce568b2418c5df4e1fe1d223",
+   "seconds": 63,
+   "pipeline_seconds": 63,
+   "total_sha256": "9b5b2c135ac1244696e18d40e01da5d14d997531cf428550db4adb5bb363d539"
   },
   {
-   "seconds": 544,
-   "pipeline_seconds": 544,
-   "total_sha256": "d2552e199cb8d94484ee589d151a41faf52b83c231aa7f241151d19c820689aa"
+   "toolkit_commit": "343b6d8901723b37ce568b2418c5df4e1fe1d223",
+   "seconds": 63,
+   "pipeline_seconds": 63,
+   "total_sha256": "9b5b2c135ac1244696e18d40e01da5d14d997531cf428550db4adb5bb363d539"
   }
  ],
  "inputs": {
-  "tools/run_pipeline.py": "53739ecab5149b08e6ac5af0a07e841df22c02a402e6dc9573acc411e65f598a",
-  "tools/xbr_patches.py": "ed107118673de19346df35f98c357ddf6efe6d9c32ef4fa4fa00bb7f0507fb67",
+  "tools/run_pipeline.py": "a22e6a7ca92671baae7185db6b4a4e4b86391e0e8f811cfc197741e56bbf3f7d",
+  "tools/xbr_patches.py": "2bab954372204d5e449eb4b9ae54adfeb04be711892820e3116747d2415b8e17",
   "names/icall_seeds.json": "fdcefa05897c424a4587d8c4ce6d85019df5acb71a77361dd37d21ebf079eaf6",
-  "src/recomp_manual.c": "6083e7e9f9e97406f67e4e1ce40d78f23c1c75a97cd7dcf03ef3448bd636c8a4",
-  "src/bw_audio_hooks.c": "cd3bf0472c0e6e547b7f99513e1f4f5e5a16bbc8481b00acc9d863be33f44b90",
-  "src/bw_fix_hooks.c": "f2f4b0c6314b9b741af531b04d189f9436e0b3f7bb3c458f6bd9e26d7ca9f7ae",
-  "src/bw_hifps_hooks.c": "14456381444a9c7df450c3c60ce397d0611c3077d26b97f12e6c7db65ff03bc0",
-  "src/bw_remaster_hooks.c": "0edbad0697e829df127572bf0727b6cb047514942c6072ec215184cfab0e4604",
-  "src/bw_visextra_hooks.c": "e26f6fc35b69a6bc985a7483db3948853ea03733eeeb07d21bbb169f3c7bc3df"
+  "src/recomp_manual.c": "5dda27c47cef1d41da5ec8f7cd4b139b9a2a228437afeb0fd478c7f499d3344b",
+  "src/bw_audio_hooks.c": "2a67c1b25141ad7c58fb0d86c815d2c309f57c60fa5a3152ddecc33697e78ccc",
+  "src/bw_fix_hooks.c": "23de5cfdddd4056b1b254c6140c88b10d5801f357e7ffe6ec76e8122c2a5b0df",
+  "src/bw_hifps_hooks.c": "5b2504268bc44f7debd6df2f571f1566a59fdea291ef3480448b90a6c8c84097",
+  "src/bw_remaster_hooks.c": "b780f58aeadd5ce5124f9abf240ae37ac1683d1cc5ec4f5861bdf2731b83ca6c",
+  "src/bw_visextra_hooks.c": "45cc4426a8cbf2379192d7f70cb442f7e97619d3ea0a08e4f3da292f6d835970",
+  "src/bw_water_hooks.c": "6f1afa9bee8d386db2eeae0801eb45186cc01c12f430cdfd97074e3a1dd24951"
  },
  "file_count": 37,
- "total_bytes": 33266559,
- "total_sha256": "d2552e199cb8d94484ee589d151a41faf52b83c231aa7f241151d19c820689aa",
+ "total_bytes": 34563211,
+ "total_sha256": "9b5b2c135ac1244696e18d40e01da5d14d997531cf428550db4adb5bb363d539",
  "files": {
   "recomp_0000.c": {
-   "size": 1005003,
-   "sha256": "71ebaf6d4ddd6dca5f12557934c6056b779dfc7763b52b14047737280835618c"
+   "size": 1103143,
+   "sha256": "f2e6a69a50f398264c04bb85cdb784d9c7c73f840c76851098f2cdd8926cc54e"
   },
   "recomp_0001.c": {
-   "size": 1396980,
-   "sha256": "57c785226755db749c045cb5c93b486f67846f08ac63317c1deaf7ab68704dde"
+   "size": 1332759,
+   "sha256": "5e9b9b9106ca8b3d5b0be7db913b3b9f11268df3502f396361ce7765f0c500c2"
   },
   "recomp_0002.c": {
-   "size": 1547258,
-   "sha256": "68841ffdb082db7efd55ffe332f25d6a9781b966c5ee2140fa1a2b7d0aafe632"
+   "size": 1588502,
+   "sha256": "5db9e6914e739a33f1e0e714b01993e96ad82f2cab8a43ed2d6f60f7cd5d377e"
   },
   "recomp_0003.c": {
-   "size": 1617012,
-   "sha256": "51f9cf40cd0ffb8d05e849070b0514ceda6c222b504239718006bbf81c1336ca"
+   "size": 1831800,
+   "sha256": "2eb8cc999e3e1fe8855557048b279246157bf2dd6300c8770fb4f4e0a931580c"
   },
   "recomp_0004.c": {
-   "size": 1658604,
-   "sha256": "c468f44535cb4f86c858eb970380b818883e044dc94b511cf04acf75c6aacea0"
+   "size": 1823735,
+   "sha256": "e3ae79020eed023560be03cd70208327a1934b51cab670ec267d180b85f2f0aa"
   },
   "recomp_0005.c": {
-   "size": 1685712,
-   "sha256": "5cf2c187e1a371f9831b2374f05a7a0531b37f8945434c9a543b634a77e31560"
+   "size": 1802189,
+   "sha256": "b11d75ac7c23492c2d75d4c1515619ea73fd3661e9349f5a9ca3264b69030534"
   },
   "recomp_0006.c": {
-   "size": 1507522,
-   "sha256": "94683de9e9fb1ed751c6c39e371bc61634e7ec0a1f7b523b4417aeeecf7a7f22"
+   "size": 1582134,
+   "sha256": "c171113361b9655c112e671ea057a28fa9bff06cd6036309f99bfb15ef3ed7ac"
   },
   "recomp_0007.c": {
-   "size": 1255980,
-   "sha256": "4dd003738692d952b3d0231c19055d6f88605ee23d6994d3453ac0ccda537539"
+   "size": 1364291,
+   "sha256": "d06ae1b91e133d7bcbd0e389ff2aefa143155087137d50f0160841b4e6c78a1d"
   },
   "recomp_0008.c": {
-   "size": 1940513,
-   "sha256": "a848cd0fcbff5dc97e608a72bdd1fa519bfa7e8b4b3e11a191408baed7a80066"
+   "size": 2003258,
+   "sha256": "55bb15dc1a54d9d42190735ea72c3dbb5fce2485fb0f20c1f9ce9c9538bc7589"
   },
   "recomp_0009.c": {
-   "size": 952348,
-   "sha256": "c7073616053cdbd9e4f5ece36c947a24bce24e060d5dd96d47674e4157bc8d78"
+   "size": 1006628,
+   "sha256": "c20198bfc47a3958a8b7aefcd1fe53e16e664a4f8749b9b379f469c727b28526"
   },
   "recomp_0010.c": {
-   "size": 865654,
-   "sha256": "6612136143697f9be5d200836a657644cda491c4fb3ba48d8de882397d58a6c2"
+   "size": 939064,
+   "sha256": "0eec0c27a343f567260f5a7472d044230e29727ab543789d376b52cd351b80d1"
   },
   "recomp_0011.c": {
-   "size": 907730,
-   "sha256": "05f487273f1ac06b654f3bf453dab74250295c9bea7430aeb3ca7640abb1ee70"
+   "size": 973527,
+   "sha256": "35868c2e798dea0f5be060dfa0247b5b85ba521dce2648163806930cc8d7d70d"
   },
   "recomp_0012.c": {
-   "size": 788768,
-   "sha256": "8d7e1cc9d2a1a5c9aaf17fcbdfe1590944b454aa69a2129dd7c775ee1f5ad06c"
+   "size": 872162,
+   "sha256": "6a338ccb292f3540ccf4c3729a5b99b465e7242a772083f36fa0e48f5d0e2967"
   },
   "recomp_0013.c": {
-   "size": 594226,
-   "sha256": "26434993c4aee7e29c02f5905b34cce8d2e61a3f2ecb71275d11d8f4b23cb57e"
+   "size": 640622,
+   "sha256": "f51ba3b9cff7ac436ca4dd124089bdbb6474021dcfdcaf69d7c339de107a6637"
   },
   "recomp_0014.c": {
-   "size": 1376604,
-   "sha256": "3ee3d7709b6409ac2fdacb1dd89dc646638dfa1178469b0a7af1e645c90740de"
+   "size": 1379618,
+   "sha256": "8bed459d19edd2bda97b7fab3c641140456ee1283004a1b848ecaee36871a942"
   },
   "recomp_0015.c": {
-   "size": 1374312,
-   "sha256": "54f2c855be2e2544f766d6b684deafe3c161fae052abfc84a2855444c5e63283"
+   "size": 1296450,
+   "sha256": "c59d7742f1116c8847704d56bd756b358efd80c69d508aa34c879677e0110bc9"
   },
   "recomp_0016.c": {
-   "size": 746138,
-   "sha256": "b19961b65bf9911a37e367cd3124ddaf582732e2acbbf6e44a935f9ae5d6af19"
+   "size": 629323,
+   "sha256": "596529bc6e4ceac7258490a1dfbc955be8a1bb7cd490df2c17d5e6f4ac1fd024"
   },
   "recomp_0017.c": {
-   "size": 178559,
-   "sha256": "ecfd8b078c253b13fe6fb86b9d30351c68a6acf8ac83fcd323041cc287f56b01"
+   "size": 181720,
+   "sha256": "32fb642bf4d9deed3cfb2aba6ca9a99feaa7b703a1de9778fe52b8cc0f30db55"
   },
   "recomp_0018.c": {
-   "size": 225430,
-   "sha256": "2fb9b31b6d528ff44ec0d43f411308a0f9778a6b7bc6d2a009d81a2c5552995a"
+   "size": 225674,
+   "sha256": "aeb0b36e9cd65870e5502ba64bbcb9b1c54e96478ac0571d5f1d8e1d7fe29ef6"
   },
   "recomp_0019.c": {
    "size": 224284,
    "sha256": "4c0c93737a42f30e718f3d2e12804607064895d0577f53c4897ab911add4b8e2"
   },
   "recomp_0020.c": {
-   "size": 222503,
-   "sha256": "1c3e501c4ecf6dffba17f047d0d52ef4a7e9f019d7b07c8f4226b25849b730f4"
+   "size": 222525,
+   "sha256": "8cd907fd6eccbbe9dd9147f001edebf9bb51bf7405234b3ab2c64e07409823a7"
   },
   "recomp_0021.c": {
-   "size": 223972,
-   "sha256": "dca7ae20b93d06fe1972bfab2ee9370fc74ec77de128fa955dcefd3889c8b3a4"
+   "size": 224295,
+   "sha256": "effcac544466f3714177e0fdfabafe05c97a362c2ca7ba74bbc671bbe3c0847f"
   },
   "recomp_0022.c": {
-   "size": 206445,
-   "sha256": "cd46e74058cac8a80499902f844542ec00482bf195c61169691fbb7a353212ce"
+   "size": 209696,
+   "sha256": "b6a6ff87aeecc2330b3c1854a7b73d89267c047793708333aa89d4d4d6fd7ea1"
   },
   "recomp_0023.c": {
-   "size": 207111,
-   "sha256": "04a3699f56dfbd97bff0e514c62220705155d7362922d3ff4fbd7b496abc4281"
+   "size": 214094,
+   "sha256": "6217e6ed3687f38be9c351711a750cbaf76e5ce0ec21685fecc057feb4968b8c"
   },
   "recomp_0024.c": {
-   "size": 222800,
-   "sha256": "5e3165035529a17069c5786afe93127ea0815c56436a4d0387133cf30cf7e2f2"
+   "size": 222810,
+   "sha256": "9b4f673da8c4deac2199d71509f1e804eed59f823431456b4f21e0f56b0fd479"
   },
   "recomp_0025.c": {
-   "size": 219163,
-   "sha256": "c9fce69574383f57761fd06a16f908a123283c77db7c47a026d8252d68650818"
+   "size": 223685,
+   "sha256": "beb2e8c34e62432b9c12b2b37f438bc8f9fac28c2b0822f1b854a080ee9afc17"
   },
   "recomp_0026.c": {
-   "size": 466295,
-   "sha256": "ace4e0ad10d1e640d162ee5edd45e1b41717316cba73e2ad6829a8fbf7898f6c"
+   "size": 495929,
+   "sha256": "154e47ad599db5a83c624413842027d3108abfbfafcaaf003c8f3e809e7c0983"
   },
   "recomp_0027.c": {
-   "size": 901985,
-   "sha256": "f5a97c2f4f7b8fb4ab4641ddd3ff4be7e200c1908b37d86dae33f65b77857844"
+   "size": 940974,
+   "sha256": "e9a8638c4cdb0e725529f172adfec17845ca0b5805a097dfe62913207461722e"
   },
   "recomp_0028.c": {
-   "size": 1207183,
-   "sha256": "59f2d09d481a75fe9cabacf1e1ec5fd855eef6f864cb8acdded82f94d03045f3"
+   "size": 1173603,
+   "sha256": "1145707d301ae1bf944e25187f80755d11070d1cdfa8fd390b26beccf233c986"
   },
   "recomp_0029.c": {
-   "size": 1591284,
-   "sha256": "94a3c0b8b0b274e3290a81fb36d3a0c5419393065f53e1fddbf54d4561343b49"
+   "size": 1658441,
+   "sha256": "48a1278ab65c14a58a1044e0689fdef367f9e7173b68d7a79f47405490d1374f"
   },
   "recomp_0030.c": {
-   "size": 1977903,
-   "sha256": "36396855f36a60787f197fe60e8cd142b6df5b561a7d4c619d9ba00584fb6d3d"
+   "size": 2030330,
+   "sha256": "a61209af3296878b26025c135ac754858de8f365496b16b42df5dcfcd51d1c32"
   },
   "recomp_0031.c": {
-   "size": 2334699,
-   "sha256": "b54f222826b5a11391e0437489f77a24b0e254443d336a45d64392016441ecd9"
+   "size": 2448912,
+   "sha256": "a70b17e9132fb752e59947935c0d0ce164b39cc4f5563a8ee1c7faad2d82247f"
   },
   "recomp_0032.c": {
-   "size": 916551,
-   "sha256": "015f5cc3d771a44c55e6357a26973983c54679c623e2126c6c8bcd5d30f4b01e"
+   "size": 959750,
+   "sha256": "0efe5dedf79e655d02e671f60c0518ad5c889a168993fab0ca08e03d5053ae5f"
   },
   "recomp_dispatch.c": {
    "size": 424156,
    "sha256": "95c4eabfb59651a1368ce4de2c8cf7d4d584b1ce169abfc97d40dc02bfe40227"
   },
   "recomp_funcs.h": {
-   "size": 217348,
-   "sha256": "a2629c49d24aa4265da447d2a3b37c1b517985bc3a305418504a630ee13208b3"
+   "size": 217192,
+   "sha256": "517f6f2a86be29c189d916c5552562e2f5b23d28b3acb14f2dd9aa64fd71c73e"
   },
   "recomp_stubs_unresolved.c": {
-   "size": 2216,
-   "sha256": "0ceef6d52bdea2ac14f21208ac9d2f703cd3d32f52b8f685462a3e385669dbaa"
+   "size": 1568,
+   "sha256": "6c38086d16a273228487e8bf8913e27f5b636343b56ad1af288beeffe4f5b251"
   },
   "recomp_types.h": {
-   "size": 76308,
-   "sha256": "a14e666bb81bbb3c77d0f337e8c0e1bf3ba625d4483ea87b79603cca3a9991ef"
+   "size": 94368,
+   "sha256": "11b73782c8b4a13a6722005efbf64ea166d95f5d3dff0dbca7a2d0946381f282"
   }
  }
 }

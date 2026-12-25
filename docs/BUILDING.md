@@ -73,6 +73,11 @@ disc image. The script:
 Running it again replaces `work/gen`. To rebuild the program, you only need
 step 4.
 
+**If you prepared the game before 2026-12-25, prepare it again.** The
+fingerprints now describe xboxrecomp v0.17.0's translation, and the build
+refuses older ones. You don't need the disc: use your existing copy with
+`--disc game/prepare/game/disc`. Your saves and settings are not touched.
+
 ### Script options
 
 | Option | What it does |
@@ -189,6 +194,7 @@ If you set `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, those replace `~/.config` and
 | `cannot open default.xbe under BW_GAME_DIR` | Point `BW_GAME_DIR` at the folder that contains `default.xbe`. |
 | `Could NOT find OpenSSL` or SDL2 | Set `CMAKE_PREFIX_PATH` as shown in [step 1](#1-install-the-tools) and configure again. |
 | CMake's first compiler test fails to link | Your default SDK may be newer than your linker. Pick an older installed one, for example `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. See the [toolchain note](UPSTREAM_ISSUES.md#local-toolchain-note). |
+| `input source does not match the generated-code fingerprint` | The game was prepared with an older toolkit. [Prepare it again](#3-prepare-the-game). |
 | `Carried patch for ... changed` | The toolkit is not at the pinned commit. Repeat step 2. |
 
 The renderer stops with a message when it meets a graphics state it doesn't
