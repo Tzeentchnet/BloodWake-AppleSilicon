@@ -129,8 +129,9 @@ of 25 frames was recorded, in the fourth boot. The mission ran at about 60 FPS
 until the 60-second limit (exit 124, as expected). A second run, with captures
 and no sound, showed the boat, crew, radar, HUD and water in play.
 
-These runs do not show how the game sounds, and Original's first mission was
-not tried.
+These runs do not show how the game sounds. "Fish in a Barrel" was then played
+through by hand on 2026-12-25, in Remastered, with no problems reported.
+Original's first mission has not been tried.
 
 **HUD during gunfire.** Playing Battle Mode by hand then showed the HUD flashing
 when shooting. Frame captures of the first mission, with scripted firing,
