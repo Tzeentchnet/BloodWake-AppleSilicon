@@ -5708,6 +5708,9 @@ static void set_draw_state(id<MTLRenderCommandEncoder> encoder, const Nv2aRender
         [encoder setFrontFacingWinding:state->front_face == 0x900u
                                         ? MTLWindingClockwise : MTLWindingCounterClockwise];
         [encoder setCullMode:state->cull_face == 0x404u ? MTLCullModeFront : MTLCullModeBack];
+    } else {
+        /* The encoder is shared: the last draw's mode would stay on. */
+        [encoder setCullMode:MTLCullModeNone];
     }
     if (state->blend_enable) {
         uint32_t color = state->blend_color;

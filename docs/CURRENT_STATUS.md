@@ -60,16 +60,17 @@ approximation of the Xbox's quincunx anti-aliasing filter. The
 None are open, apart from what [does not work yet](#what-does-not-work-yet) and
 what is [not yet verified](#not-yet-verified).
 
-Three were fixed on 2026-12-25:
+Four were fixed on 2026-12-25:
 
 - Sound failed within seconds.
 - Remastered's first mission, "Fish in a Barrel", stopped the game during its
   opening. It now runs in a scripted session, but no one has played it by hand
   since.
+- The HUD disappeared while the guns fired, which looked like flashing.
 - `tools/guest_memory_inventory.py`, a development tool, rejected correct
   generated code.
 
-The first two are described in
+The first three are described in
 [VALIDATION.md](VALIDATION.md#generated-code-check-for-xboxrecomp-v0170).
 
 ## Tests
@@ -79,7 +80,7 @@ macOS 26.5 SDK, in new Release builds:
 
 | Suite | Passed |
 | --- | --- |
-| Metal backend | 380 |
+| Metal backend | 382 |
 | macOS window and F1 panel | 62 |
 | Sound-chip memory access (MMIO) | 35 |
 | DMA ownership | 15 |
@@ -90,7 +91,7 @@ macOS 26.5 SDK, in new Release builds:
 | macOS host | 8 |
 | Sound output | 6 |
 | Metal MSAA capability and smoke, Metal smoke | 2, 2 and 1 |
-| **Native total** | **556** |
+| **Native total** | **558** |
 | Python, including 66 for the diagnostic runner | 150 |
 
 Of the sanitizer checks recorded in [VALIDATION.md](VALIDATION.md), only the

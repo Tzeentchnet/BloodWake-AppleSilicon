@@ -129,18 +129,27 @@ of 25 frames was recorded, in the fourth boot. The mission ran at about 60 FPS
 until the 60-second limit (exit 124, as expected). A second run, with captures
 and no sound, showed the boat, crew, radar, HUD and water in play.
 
-These runs do not show how the game sounds. No one has played this build by
-hand, and Original's first mission was not tried.
+These runs do not show how the game sounds, and Original's first mission was
+not tried.
+
+**HUD during gunfire.** Playing Battle Mode by hand then showed the HUD flashing
+when shooting. Frame captures of the first mission, with scripted firing,
+showed the HUD missing for as long as shell casings were on screen. The game
+was still drawing it. The Metal renderer never turned back-face culling off
+again within a batch of draws, so the HUD kept the casings' culling and was
+discarded. It does now, and two regression tests cover it. In a repeat capture
+with the fix, the HUD stayed on through 270 frames and two bursts of fire.
+Battle Mode itself has not been replayed since.
 
 ## Current regression coverage
 
 Every suite below was rebuilt in Release mode and passed on 2026-12-24 or
-2026-12-25, on an Apple M5 with the macOS 26.5 SDK: 556 native tests and 150
+2026-12-25, on an Apple M5 with the macOS 26.5 SDK: 558 native tests and 150
 Python tests. The sound lifecycle test also passed on 2026-12-25 under
 AddressSanitizer with UndefinedBehaviorSanitizer, and under ThreadSanitizer,
 with no reports. The other sanitizer results are from earlier runs.
 
-- The Metal backend suite passes 380/380 tests, including texture-stage masks,
+- The Metal backend suite passes 382/382 tests, including texture-stage masks,
   combiner operations, cube reflection, mip selection, command-buffer and
   render-encoder batching, three-submission ownership, bounded multi-surface
   consolidation, private feedback with CPU-write fallback, exact quincunx

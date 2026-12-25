@@ -122,6 +122,7 @@ foreach(case semaphore-release semaphore-concurrent visual
              seed-order command-batching async-submission-ownership
              async-cpu-write-merge async-command-failure present-surface-reuse
              perspective blend color-mask alpha-test pipeline-cache cull full-rect depth-clear
+             cull-disabled-after-culled-draw extended-cull-disabled-after-culled-draw
              pipeline-diagnostic-disabled pipeline-diagnostic-lifecycle
              pipeline-diagnostic-cache pipeline-diagnostic-report
              pipeline-diagnostic-failure pipeline-diagnostic-invalid

@@ -1756,6 +1756,40 @@ static void cull_test(void)
     check_pixel_near(source, 0, "disabled cull state", 0);
 }
 
+/* Draws share a render encoder, so a draw with culling off must not keep the
+ * cull mode of the draw before it. The HUD vanished that way while the guns
+ * fired: its quads followed the culled shell casings. */
+static void cull_disabled_after_culled_draw_test(int extended)
+{
+    const uint32_t source = 0xFFABCDEFu, culled = 0xFF778899u, destination = 0xFF123456u;
+    Nv2aCombiner rc = synthetic_combiner();
+    if (extended)
+        setup_combiner(&rc);
+    for (uint32_t front = 0x900; front <= 0x901; front++) {
+        for (uint32_t face = 0x404; face <= 0x405; face++) {
+            for (unsigned ccw = 0; ccw < 2; ccw++) {
+                clear(destination);
+                uint64_t encoders = bw_metal_test_draw_encoder_creation_count();
+                method(0x0308, 1);
+                method(0x039C, face);
+                method(0x03A0, front);
+                triangle(culled);
+                draw(3);
+                method(0x0308, 0);
+                vertex(0, 2, 2, source, 0, 0);
+                vertex(1, ccw ? 2 : 14, ccw ? 10 : 2, source, 0, 0);
+                vertex(2, ccw ? 14 : 2, ccw ? 2 : 10, source, 0, 0);
+                draw(3);
+                CHECK(bw_metal_test_draw_encoder_creation_count() <= encoders + 1u);
+                flip();
+                expect_no_error();
+                check_pixel_near(source, 1, "culling off after a culled draw",
+                                 (front << 16) | (face << 1) | ccw);
+            }
+        }
+    }
+}
+
 static int expected_alpha_pass(uint32_t function, uint32_t reference)
 {
     switch (function) {
@@ -7586,6 +7620,10 @@ int main(int argc, char **argv)
         presentation_timing_restart_test();
     else if (!strcmp(argv[1], "cull"))
         cull_test();
+    else if (!strcmp(argv[1], "cull-disabled-after-culled-draw"))
+        cull_disabled_after_culled_draw_test(0);
+    else if (!strcmp(argv[1], "extended-cull-disabled-after-culled-draw"))
+        cull_disabled_after_culled_draw_test(1);
     else if (!strcmp(argv[1], "full-rect"))
         full_rect_test();
     else if (!strcmp(argv[1], "depth-clear"))

@@ -64,6 +64,9 @@ in [VALIDATION.md](VALIDATION.md).
 - Added up to four independent projective texture stages with wrap, mirror,
   and clamp addressing; point, linear, nearest-mip, and trilinear filtering;
   and restricted mip chains up to 12 levels.
+- Fixed culling leaking between draws that share a render encoder. A draw with
+  culling off now turns it off, so the HUD no longer disappears while shell
+  casings are on screen.
 - Added BC1, BC2, BC3, swizzled R5G6B5, A8R8G8B8, X8R8G8B8, and supported
   pitch-linear texture uploads, including A1R5G5B5, with explicit bounds and
   active-surface alias checks.
