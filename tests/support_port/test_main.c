@@ -203,6 +203,27 @@ static int test_settings(const char *cwd)
         }
     }
     CHECK(found_aa && found_af && found_water && found_lod);
+#ifdef __APPLE__
+    {
+        /* Nothing in the macOS build acts on these, so F1 must not offer them. */
+        static const char *const inert[][2] = {
+            { "edition", "preset" }, { "display", "aspect" }, { "display", "hud" },
+            { "display", "vsync" }, { "graphics", "texture_restoration" },
+            { "audio", "surround" }, { "controls", "keyboard" },
+        };
+        for (size_t n = 0; n < sizeof inert / sizeof inert[0]; n++) {
+            int found = 0;
+            for (size_t i = 0; i < bw_settings_count(); i++) {
+                CHECK(bw_settings_get_info(i, &info) == 0);
+                if (strcmp(info.section, inert[n][0]) || strcmp(info.key, inert[n][1]))
+                    continue;
+                CHECK(!info.supported && info.support_reason[0]);
+                found = 1;
+            }
+            CHECK(found);
+        }
+    }
+#endif
     CHECK(bw_settings_validate_value("display", "mode", "window", err, sizeof err) == 0);
     CHECK(bw_settings_validate_value("display", "mode", "invalid", err, sizeof err) != 0);
     CHECK(strstr(err, "not one of its choices") != NULL);

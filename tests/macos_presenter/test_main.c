@@ -245,6 +245,13 @@ static void panel_check_first_open(void)
           strstr(row.status, "Metal MSAA is not implemented") &&
           strstr(row.support_reason, "Metal MSAA is not implemented"),
           "unsupported control is disabled with its schema reason visible");
+    check(bw_macos_settings_panel_test_row("display", "aspect", &row) == 0 &&
+          !row.enabled && row.apply_kind == BW_MACOS_SETTINGS_UNSUPPORTED &&
+          strstr(row.status, "always draws a 4:3 picture"),
+          "a setting with no macOS implementation is disabled with its reason");
+    check(bw_macos_settings_panel_test_row("controls", "keyboard", &row) == 0 &&
+          !row.enabled && strstr(row.status, "always turns the keyboard on"),
+          "the ignored keyboard switch is disabled with its reason");
 
     check(bw_macos_settings_panel_test_row("graphics", "draw_distance", &row) == 0 &&
           row.enabled && row.apply_kind == BW_MACOS_SETTINGS_LIVE &&

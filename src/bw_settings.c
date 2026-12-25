@@ -394,9 +394,25 @@ static const BwSetting s_set[] = {
 };
 #define BW_NSET ((int)(sizeof s_set / sizeof s_set[0]))
 
-/* Omitted settings are portable and restart-required. Keep Metal capability
- * exceptions explicit so a native UI never presents a DX11 effect as active. */
+/* Omitted settings are portable and restart-required. Keep platform
+ * exceptions explicit so a native UI never presents an inert choice as active:
+ * "windows-d3d11" needs the DX11 renderer, "windows" another part of the
+ * Windows build (its launcher, XAudio2 output or optional keyboard). */
 static const BwSettingMeta s_meta[] = {
+    { "edition", "preset", "windows", "restart",
+      "Only the Windows launcher applies presets; change the settings on the other tabs instead." },
+    { "display", "aspect", "windows-d3d11", "restart",
+      "The Metal renderer always draws a 4:3 picture." },
+    { "display", "hud", "windows-d3d11", "restart",
+      "This needs widescreen, which the Metal renderer does not support yet." },
+    { "display", "vsync", "windows-d3d11", "restart",
+      "macOS syncs to the display by default; RECOMP_PRESENT_VSYNC=0 turns that off." },
+    { "graphics", "texture_restoration", "windows-d3d11", "restart",
+      "Texture restoration is available only in the DX11 VFX backend." },
+    { "audio", "surround", "windows", "restart",
+      "Sound output on macOS is always stereo." },
+    { "controls", "keyboard", "windows", "restart",
+      "The macOS build always turns the keyboard on." },
     { "graphics", "antialiasing", "windows-d3d11", "restart",
       "Metal MSAA is not implemented; use render scaling while it is evaluated." },
     { "graphics", "texture_filtering", "all", "frame", "" },
@@ -625,7 +641,7 @@ static int availability_supported(const char *availability)
     if (!availability || !strcmp(availability, "all"))
         return 1;
 #ifdef _WIN32
-    return !strcmp(availability, "windows-d3d11");
+    return !strcmp(availability, "windows-d3d11") || !strcmp(availability, "windows");
 #elif defined(__APPLE__)
     return !strcmp(availability, "macos-metal");
 #else
