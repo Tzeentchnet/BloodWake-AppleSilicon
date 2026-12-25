@@ -234,6 +234,43 @@ static int run_mmio_wakeup(uint8_t *base)
     return ok;
 }
 
+/* Blood Wake answers the sample-limit interrupt with a full restart of the
+ * sound chip, which breaks its DSP programs, so it must stay off by default. */
+static int run_sample_limit(uint8_t *base, const char *mode)
+{
+    int expected = mode != NULL;
+    int raised = 0;
+    if (mode)
+        setenv("BW_APU_SSL_TICK", mode, 1);
+    else
+        unsetenv("BW_APU_SSL_TICK");
+    MCPXAPUState *d = mcpx_apu_init_standalone(base);
+    int ok = check(d != NULL, "APU starts for the sample-limit check");
+    if (!d)
+        return 0;
+    mcpx_apu_mmio_write(d, NV_PAPU_TVL2D, 0xffff, 4);
+    mcpx_apu_mmio_write(d, NV_PAPU_TVL3D, 0xffff, 4);
+    mcpx_apu_mmio_write(d, NV_PAPU_TVLMP, 0xffff, 4);
+    mcpx_apu_mmio_write(d, NV_PAPU_FECTL, NV_PAPU_FECTL_FEMETHMODE_FREE_RUNNING, 4);
+    mcpx_apu_mmio_write(d, NV_PAPU_SSL, 0x800, 4);
+    mcpx_apu_mmio_write(d, NV_PAPU_SECTL,
+                        NV_PAPU_SECTL_XCNTMODE & ~NV_PAPU_SECTL_XCNTMODE_OFF, 4);
+    for (int wait = 0; wait < 3000 && !raised && xa2_samples_played() < 4 * 0x800; wait++) {
+        /* Read directly: the toolkit's register read is not atomic, which
+         * ThreadSanitizer reports while the frame thread is running. */
+        raised = (__atomic_load_n(&d->regs[NV_PAPU_ISTS], __ATOMIC_RELAXED) &
+                  NV_PAPU_ISTS_SSLINTSTS) != 0;
+        usleep(1000);
+    }
+    if (!expected)
+        ok &= check(xa2_samples_played() >= 4 * 0x800, "sound runs past several sample limits");
+    ok &= check(raised == expected, expected ? "BW_APU_SSL_TICK raises the sample-limit interrupt"
+                                             : "no sample-limit interrupt by default");
+    mcpx_apu_shutdown(d);
+    unsetenv("BW_APU_SSL_TICK");
+    return ok;
+}
+
 int main(int argc, char **argv)
 {
     uint8_t *base = map_guest();
@@ -254,6 +291,10 @@ int main(int argc, char **argv)
         ok &= run_window_concurrency(base);
         setenv("BW_APU_DSP_THREAD", "1", 1);
         ok &= run_mmio_wakeup(base);
+        ok &= run_sample_limit(base, NULL);
+        ok &= run_sample_limit(base, "once");
+        ok &= run_sample_limit(base, "periodic");
+        ok &= run_sample_limit(base, NULL);
         for (int i = 0; i < 3; i++) {
             MCPXAPUState *d = mcpx_apu_init_standalone(base);
             ok &= check(d != NULL, "full APU instance starts");

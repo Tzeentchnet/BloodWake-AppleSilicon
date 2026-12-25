@@ -405,9 +405,11 @@ if(APPLE)
         "${XBOXRECOMP_DIR}/src/input")
 endif()
 
-# APU standalone host integration and downstream audio diagnostics. v0.17
-# preserves queued frames across the title's short sequencer restart, so the
-# former TK-14 sample-limit interrupt suppression is no longer carried.
+# APU standalone host integration and downstream audio diagnostics. Also TK-14:
+# the sequencer's sample-limit interrupt stays off, because Blood Wake answers
+# it by restarting the sound chip, about 23 times a second. v0.17.0 keeps its
+# queued frames across a restart, but the DSP programs still break within
+# seconds (BW_APU_SSL_TICK=periodic restores the toolkit's behaviour).
 bw_carried_patch(xbox_apu "src/apu/apu_core.c"
                  "8d55ae0e734475e74a8ed130fa13a7898e6239b9619f89edd96e6b0110d6d1ce")
 

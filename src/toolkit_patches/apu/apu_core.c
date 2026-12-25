@@ -29,6 +29,31 @@
 #include "bw_apu_sync.h"
 #include <errno.h>
 
+/* Blood Wake carried patch (TK-14): the sequencer sample-limit tick (ISTS bit
+ * 3) made switchable, and the title's sequencer stops and the ticks raised are
+ * counted, so a restart loop shows in the log.
+ * BW_APU_SSL_TICK=off (default)|once|periodic (the toolkit's behaviour).
+ * Blood Wake initialises DirectSound without the tick. */
+static int s_bw_tick_mode = -1;        /* 0 off, 1 once, 2 periodic */
+static unsigned s_bw_ticks, s_bw_seq_stops;
+
+static int bw_ssl_tick_allowed(void)
+{
+    if (s_bw_tick_mode < 0) {
+        const char *e = getenv("BW_APU_SSL_TICK");
+        s_bw_tick_mode = e && !strcmp(e, "periodic") ? 2
+                       : e && !strcmp(e, "once") ? 1 : 0;
+        fprintf(stderr, "[APU] BW sequencer tick: %s\n",
+                s_bw_tick_mode == 2 ? "periodic" : s_bw_tick_mode == 1 ? "once" : "off");
+    }
+    if (s_bw_tick_mode == 0 || (s_bw_tick_mode == 1 && s_bw_ticks))
+        return 0;
+    s_bw_ticks++;
+    if (s_bw_ticks <= 3 || s_bw_ticks % 200 == 0)
+        fprintf(stderr, "[APU] BW sequencer tick raised (%u so far)\n", s_bw_ticks);
+    return 1;
+}
+
 /* ============================================================
  * Globals
  * ============================================================ */
@@ -552,6 +577,19 @@ void mcpx_apu_write(void *opaque, hwaddr addr, uint64_t val,
     case NV_PAPU_FECTL:
     case NV_PAPU_SECTL:
         qemu_mutex_lock(&d->lock);
+        if (addr == NV_PAPU_SECTL
+                && (qatomic_read(&d->regs[addr]) & NV_PAPU_SECTL_XCNTMODE)
+                       != NV_PAPU_SECTL_XCNTMODE_OFF
+                && ((uint32_t)val & NV_PAPU_SECTL_XCNTMODE)
+                       == NV_PAPU_SECTL_XCNTMODE_OFF) {
+            /* TK-14 (Blood Wake carried patch): the title stopping a
+             * running sequencer. */
+            s_bw_seq_stops++;
+            if (s_bw_seq_stops <= 3 || s_bw_seq_stops % 200 == 0)
+                fprintf(stderr, "[APU] BW sequencer stopped by the title"
+                                " (%u so far, %u ticks raised)\n",
+                        s_bw_seq_stops, s_bw_ticks);
+        }
         qatomic_set(&d->regs[addr], (uint32_t)val);
         /* Starting the APU has to start the frame thread.
          *
@@ -1857,8 +1895,18 @@ static void *mcpx_apu_frame_thread(void *arg)
                     && (sectl & NV_PAPU_SECTL_XCNTMODE)
                            != NV_PAPU_SECTL_XCNTMODE_OFF) {
                 d->sample_count -= ssl;
-                qatomic_or(&d->regs[NV_PAPU_ISTS], NV_PAPU_ISTS_SSLINTSTS);
-                d->set_irq = true;
+                /* Blood Wake carried patch (TK-14): Blood Wake's DirectSound
+                 * answers bit 3 with a full hardware restart (0x000FC6CC ->
+                 * 0x00102C98(0,0) + 0x00102630(1)), which stops the sequencer
+                 * and zeroes XGSCNT, so a tick every SSL samples restarts the
+                 * APU ~23 times a second. v0.17.0 holds the frame across each
+                 * restart (mcpx_apu_frame_kind), but within seconds a restart
+                 * leaves the GP DSP running a broken program: it never ends
+                 * its frame and the sound is lost. */
+                if (bw_ssl_tick_allowed()) {
+                    qatomic_or(&d->regs[NV_PAPU_ISTS], NV_PAPU_ISTS_SSLINTSTS);
+                    d->set_irq = true;
+                }
             }
         }
 
@@ -1972,6 +2020,8 @@ static void apu_diag_reset(void)
     memset(&apu_irq_stats, 0, sizeof(apu_irq_stats));
     s_irq_trace = -1;
     s_irq_next_ns = 0;
+    s_bw_tick_mode = -1;
+    s_bw_ticks = s_bw_seq_stops = 0;
     s_bq_mode = -1;
     s_bq_base = s_bq_cap = s_bq_step = 0;
     s_bq_last_u = 0;
