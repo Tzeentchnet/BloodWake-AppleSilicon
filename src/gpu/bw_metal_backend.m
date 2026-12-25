@@ -2634,6 +2634,15 @@ static int byte_span_valid(uint32_t address, uint64_t bytes)
     return 0;
 }
 
+/* Pitch-linear textures of 2 or 4 bytes a texel; the last row ends at its last
+ * texel. */
+static int linear_texture_valid(uint32_t address, uint32_t height,
+                                uint32_t pitch, uint32_t row_bytes)
+{
+    return !(address & 3u) && !(pitch & 3u) &&
+           byte_span_valid(address, (uint64_t)(height - 1u) * pitch + row_bytes);
+}
+
 static uint64_t span_end(uint32_t address, uint32_t width, uint32_t height,
                          uint32_t pitch)
 {
@@ -5255,7 +5264,7 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
     uint32_t filter = tex->filter, min = (filter >> 16) & 0xFFu, mag = (filter >> 24) & 15u;
     int compressed = tex->color == 0x0Cu || tex->color == 0x0Eu || tex->color == 0x0Fu;
     int swizzled = tex->color == 0x05u || tex->color == 0x06u || tex->color == 0x07u;
-    int pitch_linear = tex->color == 0x12u || tex->color == 0x1Eu;
+    int pitch_linear = tex->color == 0x10u || tex->color == 0x12u || tex->color == 0x1Eu;
     *quincunx_approx = 0;
     if (!cube && batch->tex_valid[stage] && (min == 7u || mag == 4u)) {
         if (((filter >> 13) & 7u) == 1u) {
@@ -5294,6 +5303,7 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
                           stage, batch->tex_valid[stage], batch->tex_normalized[stage],
                           batch->tex_cube[stage], tex->color, tex->levels,
                           tex->addr_u, tex->addr_v, format, address, filter, control), nil;
+    uint32_t texel_bytes = tex->color == 0x05u || tex->color == 0x10u ? 2u : 4u;
     if (!tex->width || !tex->height ||
         (compressed && (tex->width < 4u || tex->height < 4u)) ||
         tex->width > METAL_MAX_DIMENSION || tex->height > METAL_MAX_DIMENSION ||
@@ -5301,9 +5311,8 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
          ((tex->width & (tex->width - 1u)) || (tex->height & (tex->height - 1u)) ||
           tex->width != (1u << ((format >> 20) & 15u)) ||
           tex->height != (1u << ((format >> 24) & 15u)))) ||
-        (pitch_linear && tex->pitch < tex->width * 4u))
+        (pitch_linear && tex->pitch < tex->width * texel_bytes))
         return metal_fail("unsupported extended texture dimensions"), nil;
-    uint32_t texel_bytes = tex->color == 0x05u ? 2u : 4u;
     uint32_t block_bytes = tex->color == 0x0Cu ? 8u : 16u;
     uint32_t width = tex->width, height = tex->height;
     uint64_t bytes = 0;
@@ -5325,12 +5334,14 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
          ((control >> 6) & 0xFFFu) < tex->levels - 1u))
         return metal_fail("unsupported extended texture mip LOD state"), nil;
     uint64_t end = pitch_linear
-                 ? span_end(tex->offset, tex->width, tex->height, tex->pitch)
+                 ? (uint64_t)tex->offset + (uint64_t)(tex->height - 1u) * tex->pitch +
+                   (uint64_t)tex->width * texel_bytes
                  : (uint64_t)tex->offset + texture_bytes;
     uint32_t alignment = compressed ? 8u : texel_bytes;
     if ((tex->offset & (alignment - 1u)) ||
         (pitch_linear
-             ? !span_valid(tex->offset, tex->width, tex->height, tex->pitch)
+             ? !linear_texture_valid(tex->offset, tex->height, tex->pitch,
+                                     tex->width * texel_bytes)
              : !byte_span_valid(tex->offset, texture_bytes)))
         return metal_fail("invalid extended texture guest-memory span"), nil;
     if (depth_overlaps(tex->offset, end))
@@ -5370,6 +5381,7 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
                                 : tex->color == 0x0Eu ? MTLPixelFormatBC2_RGBA
                                 : tex->color == 0x0Fu ? MTLPixelFormatBC3_RGBA
                                 : tex->color == 0x05u ? MTLPixelFormatB5G6R5Unorm
+                                : tex->color == 0x10u ? MTLPixelFormatBGR5A1Unorm
                                                       : MTLPixelFormatBGRA8Unorm;
     MTLTextureDescriptor *desc =
         [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:pixel_format
@@ -5395,15 +5407,16 @@ static id<MTLTexture> extended_texture(const Nv2aSurface *surface, const BwXBatc
     height = tex->height;
     const uint8_t *source = guest_pointer(tex->offset);
     if (pitch_linear) {
+        size_t row_bytes = (size_t)width * texel_bytes;
         for (uint32_t y = 0; y < tex->height; y++) {
-            uint32_t *row = (uint32_t *)decoded + (size_t)y * tex->width;
-            memcpy(row, source + (size_t)y * tex->pitch, (size_t)tex->width * 4u);
+            uint8_t *row = decoded + (size_t)y * row_bytes;
+            memcpy(row, source + (size_t)y * tex->pitch, row_bytes);
             if (tex->color == 0x1Eu)
                 for (uint32_t x = 0; x < tex->width; x++)
-                    row[x] |= 0xFF000000u;
+                    ((uint32_t *)row)[x] |= 0xFF000000u;
         }
         [texture replaceRegion:MTLRegionMake2D(0, 0, width, height)
-                   mipmapLevel:0 withBytes:decoded bytesPerRow:(size_t)width * 4u];
+                   mipmapLevel:0 withBytes:decoded bytesPerRow:row_bytes];
         free(decoded);
         s_texture_uploads++;
         if (!cache_texture(cache_key, cache_entry, texture, tex->offset,

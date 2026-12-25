@@ -166,7 +166,7 @@ foreach(case semaphore-release semaphore-concurrent visual
              extended-texture-stages extended-dot-reflection extended-bc1 extended-dxt-alpha
              extended-dxt-mips extended-dxt-nearest-mip extended-dxt-mip-limit
              extended-swizzled extended-swizzled-mips
-             extended-linear
+             extended-linear extended-linear-a1r5g5b5
              extended-texture-address
              extended-bc1-inactive-kernel-normal extended-bc1-inactive-kernel-immediate
              extended-projective extended-projective-zero extended-projective-negative
@@ -200,6 +200,8 @@ foreach(case semaphore-release semaphore-concurrent visual
              extended-reject-alignment
              extended-reject-linear-pitch extended-reject-linear-span
              extended-reject-linear-alignment
+             extended-reject-linear16-pitch extended-reject-linear16-span
+             extended-reject-linear16-alignment
              extended-reject-active-alias extended-render-target-texture
              extended-reject-depth-alias extended-reject-projective-infinite
              extended-reject-projective-overflow

@@ -5360,6 +5360,63 @@ static void extended_linear_texture_test(void)
             CHECK(s_mem[TEX_AT + y * pitch + x] == 0xA5u);
 }
 
+/* The first mission's opening samples a 16-bit pitch-linear texture. */
+static void extended_linear_a1r5g5b5_test(void)
+{
+    enum { TW = 6, TH = 3, TPITCH = 16 };
+    static const uint16_t texels[TH][TW] = {
+        {0x8000u, 0x0000u, 0xFFFFu, 0x7FFFu, 0xFC00u, 0x7C00u},
+        {0x83E0u, 0x03E0u, 0x801Fu, 0x001Fu, 0xA529u, 0x2529u},
+        {0xC210u, 0x4210u, 0xBDEFu, 0x3DEFu, 0x8421u, 0x0421u},
+    };
+    /* The last row ends on the last byte of guest memory. */
+    const uint32_t address = MEM_BYTES - ((TH - 1) * TPITCH + TW * 2);
+    const Nv2aTexture reference = {
+        .offset = address, .width = TW, .height = TH, .pitch = TPITCH,
+        .color = 0x10u, .addr_u = 3, .addr_v = 3, .levels = 1,
+        .filter = 0x02062000u,
+    };
+    uint32_t expected[TW * TH];
+    Nv2aCombiner rc = synthetic_combiner();
+    memset(s_mem + address, 0xA5, MEM_BYTES - address);
+    for (unsigned y = 0; y < TH; y++)
+        memcpy(s_mem + address + y * TPITCH, texels[y], sizeof texels[y]);
+    CHECK(nv2a_backend_decode_texture(&reference, expected));
+    setup_combiner(&rc);
+    triangle(0xFFFFFFFFu);
+    setup_linear_texture(address, 0x10u, TW, TH, TPITCH, 0x01012000u);
+    for (unsigned sample = 0; sample < TW * TH; sample++) {
+        set_triangle_uv(sample % TW + 0.5f, sample / TW + 0.5f);
+        clear(0xFF010203u);
+        draw(3);
+        flip();
+        expect_no_error();
+        check_pixel_near(expected[sample], 1, "linear A1R5G5B5 texel", sample);
+    }
+
+    setup_linear_texture(address, 0x10u, TW, TH, TPITCH, 0x02062000u);
+    set_triangle_uv(1.0f, 0.5f);
+    clear(0xFF010203u);
+    draw(3);
+    flip();
+    expect_no_error();
+    check_pixel_near(average_argb(expected[0], expected[1]), 2,
+                     "linear A1R5G5B5 bilinear", 0);
+
+    /* The title rewrites the texels in place. */
+    s_mem[address] = 0x1Fu;
+    s_mem[address + 1u] = 0x80u;
+    set_triangle_uv(0.5f, 0.5f);
+    clear(0xFF010203u);
+    draw(3);
+    flip();
+    expect_no_error();
+    check_pixel_near(0xFF0000FFu, 1, "linear A1R5G5B5 update", 0);
+    for (unsigned y = 0; y + 1u < TH; y++)
+        for (unsigned x = TW * 2u; x < TPITCH; x++)
+            CHECK(s_mem[address + y * TPITCH + x] == 0xA5u);
+}
+
 static void extended_bc1_inactive_kernel_test(int immediate)
 {
     const uint32_t other_at = COLOR_AT + 0x2000u;
@@ -5811,6 +5868,16 @@ static void extended_rejection_test(const char *which)
                 expected = "extended texture dimensions";
             } else {
                 method(0x1B00, strstr(which, "span") ? MEM_BYTES - 16u : TEX_AT + 1u);
+                expected = "texture guest-memory span";
+            }
+        }
+        else if (!strncmp(which, "extended-reject-linear16-", 25)) {
+            setup_linear_texture(TEX_AT, 0x10u, 4u, 4u, 12u, 0x01012000u);
+            if (strstr(which, "pitch")) {
+                method(0x1B10, 4u << 16);
+                expected = "extended texture dimensions";
+            } else {
+                method(0x1B00, strstr(which, "span") ? MEM_BYTES - 40u : TEX_AT + 1u);
                 expected = "texture guest-memory span";
             }
         }
@@ -7653,6 +7720,8 @@ int main(int argc, char **argv)
         extended_swizzled_mips_test();
     else if (!strcmp(argv[1], "extended-linear"))
         extended_linear_texture_test();
+    else if (!strcmp(argv[1], "extended-linear-a1r5g5b5"))
+        extended_linear_a1r5g5b5_test();
     else if (!strcmp(argv[1], "extended-texture-address"))
         extended_texture_address_test();
     else if (!strcmp(argv[1], "extended-dxt-mips"))
