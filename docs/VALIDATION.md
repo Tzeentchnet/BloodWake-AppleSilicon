@@ -139,7 +139,8 @@ was still drawing it. The Metal renderer never turned back-face culling off
 again within a batch of draws, so the HUD kept the casings' culling and was
 discarded. It does now, and two regression tests cover it. In a repeat capture
 with the fix, the HUD stayed on through 270 frames and two bursts of fire.
-Battle Mode itself has not been replayed since.
+Battle Mode was then played by hand again on 2026-12-25, in Remastered, and the
+HUD stayed on while the guns fired. Original has not been checked.
 
 ## Current regression coverage
 
