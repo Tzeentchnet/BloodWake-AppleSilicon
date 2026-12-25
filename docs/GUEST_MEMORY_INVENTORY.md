@@ -37,7 +37,7 @@ exists, for example:
 python3 tools/guest_memory_inventory.py \
   --gen game/prepare/work/gen \
   --toolkit build/xboxrecomp \
-  --derived build/bloodwake-native-integrated/bw_ocean/bw_ocean_native.inc \
+  --derived build/bloodwake-macos/bw_ocean/bw_ocean_native.inc \
   > "$HOME/bw-private-diagnostics/memory-inventory-001/with-ocean.json"
 ```
 
@@ -52,11 +52,17 @@ build outputs may also be missing.
 ## Version checks and reproducibility
 
 * The generated directory must exactly match the published
-  `fingerprints/generated.json` file set and pinned total SHA-256, with either
-  exact bytes or the existing pipeline's CRLF-normalized comparison. The
-  optional `bw_ocean_native.inc` is an unverified, separately hashed exception;
-  other extra files and directories cause failure. This does not re-run the
-  lifter or prove the origin of any other input.
+  `fingerprints/generated.json` file set and pinned total SHA-256. Two
+  differences are allowed, by the same rules as `tools/build_from_disc.py`:
+  line endings, and the names of the four functions that
+  `src/bw_water_hooks.c` replaces, which the translator renames.
+  `generated_comparison` says which were needed: `exact`, `crlf-normalized`,
+  `hook-names-normalized` or `hook-names-and-crlf-normalized`. A translation
+  made on a Mac gives the last. File hashes and locations in the report always
+  describe the files as they are on disk. The optional `bw_ocean_native.inc` is
+  an unverified, separately hashed exception; other extra files and directories
+  cause failure. This does not re-run the lifter or prove the origin of any
+  other input.
 * The toolkit must be the checkout root, at pinned commit
   `343b6d8901723b37ce568b2418c5df4e1fe1d223`, with a clean Git status.
   Every scanned toolkit source is additionally compared byte-for-byte to its

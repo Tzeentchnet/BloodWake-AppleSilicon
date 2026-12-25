@@ -135,7 +135,7 @@ hand, and Original's first mission was not tried.
 ## Current regression coverage
 
 Every suite below was rebuilt in Release mode and passed on 2026-12-24 or
-2026-12-25, on an Apple M5 with the macOS 26.5 SDK: 556 native tests and 149
+2026-12-25, on an Apple M5 with the macOS 26.5 SDK: 556 native tests and 150
 Python tests. The sound lifecycle test also passed on 2026-12-25 under
 AddressSanitizer with UndefinedBehaviorSanitizer, and under ThreadSanitizer,
 with no reports. The other sanitizer results are from earlier runs.
@@ -217,8 +217,8 @@ with no reports. The other sanitizer results are from earlier runs.
   production retirement is safe.
 - The DMA ownership suite passes 15/15. It has also passed focused TSan and
   ASan/UBSan runs.
-- The guest-memory inventory passed 21 synthetic tests, and the complete
-  Python suite passes 149/149.
+- The guest-memory inventory passes 22 synthetic tests, and the complete
+  Python suite passes 150/150.
 - The synthetic GPU capture suite passed 11 tests normally and under
   ASan/UBSan, with four focused TSan cases.
 - Windows and x86 execution were not validated on the Apple Silicon host.

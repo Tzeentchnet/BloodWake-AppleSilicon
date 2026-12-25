@@ -4,6 +4,7 @@
 import argparse
 import bisect
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -72,6 +73,31 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def published_function_names():
+    """The build script's rule for the functions src/bw_water_hooks.c replaces:
+    the translator renames them, and the published hashes have the old names."""
+    spec = importlib.util.spec_from_file_location("build_from_disc", ROOT / "tools/build_from_disc.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    return builder.normalize_generated_fingerprint_data
+
+
+PUBLISHED_NAMES = published_function_names()
+
+
+def crlf(data):
+    return data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+
+
+# How generated files may differ from the published ones, strictest first.
+COMPARISONS = (
+    ("exact", lambda data: data),
+    ("crlf-normalized", crlf),
+    ("hook-names-normalized", PUBLISHED_NAMES),
+    ("hook-names-and-crlf-normalized", lambda data: crlf(PUBLISHED_NAMES(data))),
+)
+
+
 def tree_digest(files):
     digest = hashlib.sha256()
     for name, value in sorted(files.items()):
@@ -128,22 +154,12 @@ def generated_sources(root, manifest, toolkit_commit):
     if set(found) - EXTRA_GENERATED != set(expected):
         raise InventoryError("generated file set differs from fingerprint")
 
-    def matches(normalize):
-        for name, info in expected.items():
-            data = found[name]
-            if normalize:
-                data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-            if len(data) != info["size"] or sha(data) != info["sha256"]:
-                return False
-        return True
-
-    if matches(False):
-        mode = "exact"
-    elif matches(True):
-        mode = "crlf-normalized"
-    else:
-        raise InventoryError("generated contents differ from fingerprint")
-    return found, mode
+    for comparison, normalize in COMPARISONS:
+        if all((len(data), sha(data)) == (info["size"], info["sha256"])
+               for data, info in ((normalize(found[name]), info)
+                                  for name, info in expected.items())):
+            return found, comparison
+    raise InventoryError("generated contents differ from fingerprint")
 
 
 def verify_toolkit(root, expected):

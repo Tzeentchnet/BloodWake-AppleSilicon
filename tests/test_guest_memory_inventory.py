@@ -231,6 +231,35 @@ class VersionTests(unittest.TestCase):
         with self.assertRaisesRegex(inv.InventoryError, "file set"):
             self.run_inventory()
 
+    def test_replaced_functions_keep_their_published_fingerprint(self):
+        published = (b"void sub_00037D60(void);\r\n"
+                     b"void sub_00037D60(void)\r\n{ MEM32(a) = 1; }\r\n")
+        # What the translator writes when src/bw_water_hooks.c replaces the function.
+        renamed = (b"void sub_00037D60_gen(void);\n"
+                   b"void sub_00037D60(void);  /* 0x00037D60 */\n"
+                   b"void sub_00037D60_gen(void)\n{ MEM32(a) = 1; }\n")
+        record = {"size": len(published), "sha256": inv.sha(published)}
+        self.manifest["files"] = {"recomp_0.c": record}
+        self.manifest["total_sha256"] = inv.tree_digest({"recomp_0.c": record["sha256"]})
+        source = self.gen / "recomp_0.c"
+        for data, comparison in (
+                (published, "exact"),
+                (published.replace(b"\r\n", b"\n"), "crlf-normalized"),
+                (renamed.replace(b"\n", b"\r\n"), "hook-names-normalized"),
+                (renamed, "hook-names-and-crlf-normalized")):
+            with self.subTest(comparison=comparison):
+                source.write_bytes(data)
+                report = self.run_inventory()
+                self.assertEqual(report["generated_comparison"], comparison)
+                # The report describes the file as it is on disk.
+                item = next(f for f in report["files"] if f["path"] == "recomp_0.c")
+                self.assertEqual(item["sha256"], inv.sha(data))
+        for change in ((b"= 1;", b"= 2;"), (b"sub_00037D60", b"sub_00037D61")):
+            with self.subTest(change=change):
+                source.write_bytes(renamed.replace(*change))
+                with self.assertRaisesRegex(inv.InventoryError, "contents differ"):
+                    self.run_inventory()
+
     def test_bad_manifest_and_toolkit_revision_or_dirty_tree(self):
         bad = copy.deepcopy(self.manifest)
         bad["total_sha256"] = "0" * 64
