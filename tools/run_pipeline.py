@@ -2,7 +2,7 @@
 """Run the xboxrecomp pipeline for Blood Wake, with every step logged.
 
 One command instead of six, so a regeneration is repeatable and leaves
-evidence behind (D-008, EVIDENCE_SUITE.md L1):
+evidence behind (D-008):
 
     py -3 tools/run_pipeline.py                    # full run: parse -> recomp -> metrics
     py -3 tools/run_pipeline.py --ghidra           # also run Ghidra FidDb naming before lifting
@@ -10,7 +10,7 @@ evidence behind (D-008, EVIDENCE_SUITE.md L1):
     py -3 tools/run_pipeline.py --xbe ../xboxrecomp/tools/conformance/test.xbe --gen-dir analysis/dryrun_gen
                                                    # dry run on the toolkit's synthetic XBE
 
-Steps (in the order GETTING_STARTED.md requires):
+Steps (in the order the toolkit's getting-started guide requires):
     parse    tools.xbe_parser --json <xbe dir>/default_analysis.json
     disasm   tools.disasm (ALL code sections -- never --text-only)
     funcid   tools.func_id

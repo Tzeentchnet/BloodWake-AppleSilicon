@@ -64,3 +64,29 @@ When upstream changes, update the manifest only after reviewing the commit
 range, matching every registry/settings/build-wiring change, running the
 parity and support-port tests, and documenting any deliberately unported
 platform-specific work.
+
+## Notes cited in the source
+
+Many source comments come from upstream and cite its working notes, which were
+never published. They are not in this repository or in upstream's, so these
+references cannot be followed:
+
+| Reference | What it was |
+| --- | --- |
+| `TK-` and a number, `docs/TOOLKIT_ISSUES.md` | Upstream's list of toolkit bugs |
+| `D-` and a number | Upstream's list of project decisions |
+| `docs/day1/`, `docs/formats/`, `docs/remaster/`, `docs/agents/`, `REMASTER_LOG` | Research notes on the game and on Remastered |
+
+`docs/technical/` files are part of the
+[toolkit](https://github.com/sp00nznet/xboxrecomp/tree/343b6d8901723b37ce568b2418c5df4e1fe1d223/docs/technical).
+
+The comments are left as they are, so that upstream changes still merge
+cleanly and `src/bw_fixes.def` stays byte-identical. The reason for each
+toolkit patch is recorded here: in the comment above its `bw_carried_patch`
+line in [`CMakeLists.txt`](../CMakeLists.txt) and in the `.diff` beside the
+patched file. Fixes to the translator are described in
+[`tools/xbr_patches.py`](../tools/xbr_patches.py).
+
+Messages and `--help` text must not cite these notes.
+[`tests/test_message_references.py`](../tests/test_message_references.py)
+checks that every document they name exists.

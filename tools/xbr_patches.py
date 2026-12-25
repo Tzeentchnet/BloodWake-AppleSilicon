@@ -1,4 +1,4 @@
-"""Run-time fixes for known xboxrecomp v0.17.0 bugs (D-010, docs/TOOLKIT_ISSUES.md).
+"""Run-time fixes for known xboxrecomp v0.17.0 bugs (D-010).
 
 The toolkit checkout stays exactly v0.17.0, and preflight and the runner both
 check that. These fixes are applied in memory, only inside our own pipeline
@@ -161,7 +161,7 @@ def apply():
             raise RuntimeError(
                 "xbr_patches %s: %s is not the code this fix was written for "
                 "(sha256 %s, expected %s). The toolkit changed: re-check this fix "
-                "against docs/TOOLKIT_ISSUES.md before running the pipeline."
+                "(its entry in FIXES, tools/xbr_patches.py) before running the pipeline."
                 % (fix["id"], fix["target"], got[:12], fix["sha256"][:12]))
         targets.append((fix, fn))
     for fix, fn in targets:

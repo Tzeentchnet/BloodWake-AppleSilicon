@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bw_ocean_xlate.py - the native ocean (agent P2a, docs/day1/P2a.md).
+"""bw_ocean_xlate.py - the native ocean (agent P2a).
 
 Translates the game's own render-vertex functions from the generated C
 (src/recomp/gen/recomp_*.c) into native C, and writes the result to

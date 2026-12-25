@@ -108,7 +108,7 @@ def main(argv=None):
         return 1
 
     if not os.path.isfile(EXE):
-        print("No build at %s. Build first (see docs/SETUP.md)." % EXE)
+        print("No build at %s. Build first (see docs/BUILDING.md)." % EXE)
         return 1
     env = {k: v for k, v in os.environ.items() if not k.startswith(("RECOMP_", "BW_"))}
     if os.environ.get("BW_SETTINGS"):

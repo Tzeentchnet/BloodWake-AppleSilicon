@@ -302,7 +302,7 @@ static void nb_init(void)
 #endif
     }
     if (s_on || s_log)
-        fprintf(stderr, "[BW] native ocean: %s%s (render-vertex batches; docs/day1/P2a.md)\n",
+        fprintf(stderr, "[BW] native ocean: %s%s (render-vertex batches)\n",
                 s_on ? "on" : "off", s_verify ? ", verifying against the game's function" : "");
 }
 

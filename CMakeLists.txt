@@ -353,13 +353,17 @@ function(bw_carried_patch target toolkit_rel_src original_sha256)
     file(READ "${_orig}" _text)
     string(REPLACE "\r\n" "\n" _text "${_text}")
     string(SHA256 _sha "${_text}")
-    if(NOT _sha STREQUAL original_sha256)
-        message(FATAL_ERROR "Carried patch for ${toolkit_rel_src}: the toolkit's copy changed "
-                            "(sha256 ${_sha}). Re-check it against docs/TOOLKIT_ISSUES.md.")
-    endif()
     get_filename_component(_name "${toolkit_rel_src}" NAME)
     get_filename_component(_dir "${toolkit_rel_src}" DIRECTORY)
     string(REGEX REPLACE "^src/" "" _sub "${_dir}")
+    if(NOT _sha STREQUAL original_sha256)
+        message(FATAL_ERROR "Carried patch for ${toolkit_rel_src}: the toolkit's copy changed "
+                            "(sha256 ${_sha}). Re-check the patch: "
+                            "src/toolkit_patches/${_sub}/${_name}.diff is the change, and the "
+                            "comment above its bw_carried_patch line in CMakeLists.txt says why "
+                            "it is there. Drop it if the toolkit now has the fix; otherwise "
+                            "remake it and update its hash.")
+    endif()
     set(_patched "${CMAKE_CURRENT_SOURCE_DIR}/src/toolkit_patches/${_sub}/${_name}")
     get_target_property(_srcs ${target} SOURCES)
     list(FIND _srcs "${_name}" _i)
@@ -427,6 +431,9 @@ bw_carried_patch(xbox_apu "src/apu/apu_vp.c"
 bw_carried_patch(xbox_apu "src/apu/apu_xaudio2.c"
                  "2ce2b436500784ac158fb2270190fd78f748c0b0ce9ca685f1d9e991f05f46c1")
 if(APPLE)
+    # macOS sound output: counts and reports underruns, stops with an error
+    # when no device opens, and adds the diagnostic runner's silent audit sink
+    # (bw_audio_audit.c).
     bw_carried_patch(xbox_apu "src/apu/apu_sdl2.c"
                      "50fb404a92489a66d34d59447c6e16bf07d24c393dcb0a5afbba3b41f1d710d2")
     target_sources(xbox_apu PRIVATE
@@ -483,6 +490,9 @@ bw_carried_patch(xbox_video "src/video/fb_present.c"
                  "ab93d83a3ad4122e388137676778944891a7d8c56cca3eafc76eb12efaca10e6")
 
 if(APPLE)
+    # The macOS window: shows Metal frames directly or through SDL, applies the
+    # gamma ramp, opens the F1 settings panel, and stops with an error when the
+    # window or a frame can't be used.
     bw_carried_patch(xbox_video "src/video/fb_present_sdl.c"
                      "61fa4711b3965b65ef3b80bbb71fb47a4b50ecbef454009d340ec83e5eaf4b12")
 endif()

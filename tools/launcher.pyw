@@ -362,7 +362,7 @@ def main():
     if not os.path.isfile(EXE):
         root.withdraw()
         messagebox.showerror("Blood Wake", "The game isn't built yet:\n%s\n\nBuild it first "
-                                           "(docs/SETUP.md)." % EXE)
+                                           "(docs/BUILDING.md)." % EXE)
         return 1
     try:
         schema = load_schema()
