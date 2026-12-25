@@ -741,7 +741,10 @@ def build(repo, tk, gen, work, cmake, jobs, prog, host="windows"):
     logb = os.path.join(work, "logs", "cmake_build.log")
     cfg = [cmake, "-S", repo, "-B", bdir]
     if host == "macos":
-        cfg += ["-G", "Unix Makefiles", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_ARCHITECTURES=arm64"]
+        # The game's own USB input is disabled on macOS: without the hook the
+        # build boots but nothing can control it.
+        cfg += ["-G", "Unix Makefiles", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_ARCHITECTURES=arm64",
+                "-DBW_EXPERIMENTAL_MACOS_KEYBOARD_HOOK=ON"]
         description = "CMake, Apple Clang arm64"
     else:
         cfg += ["-G", "Visual Studio 17 2022", "-A", "x64"]
@@ -929,7 +932,8 @@ def main(argv=None):
         stage(REPO, exe, inst, record, prog, host=host)
         if host == "macos":
             prog("done", 1, "Experimental native build complete (gameplay not validated). "
-                 "Run from the install folder: cd %s && ./build/Release/bloodwake (%d min)."
+                 "Run from the install folder: cd %s && BW_MACOS_KEYBOARD_HOOK=1 "
+                 "BW_METAL_QUINCUNX_APPROX=1 ./build/Release/bloodwake (%d min)."
                  % (shlex.quote(inst), (time.time() - t_start) / 60))
         else:
             prog("done", 1, "Blood Wake is built. Start it with \"Blood Wake.cmd\" in %s (%d min)."

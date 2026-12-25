@@ -190,7 +190,8 @@ class BuildFromDiscTests(unittest.TestCase):
         self.assertEqual(record["tools"]["apple_clang"], "/toolchain/clang")
         self.assertNotIn("visual_studio", record["tools"])
         self.assertEqual(record["paths"]["exe"], str(self.install / "build" / "Release" / "bloodwake"))
-        self.assertIn("./build/Release/bloodwake", output)
+        self.assertIn("BW_MACOS_KEYBOARD_HOOK=1 BW_METAL_QUINCUNX_APPROX=1 ./build/Release/bloodwake",
+                      output)
         self.assertNotIn("Blood Wake.cmd", output)
 
     def test_macos_missing_clang_fails_before_unpacking(self):
@@ -324,6 +325,8 @@ class BuildCommandTests(unittest.TestCase):
         self.assertIn("Unix Makefiles", cfg)
         self.assertIn("-DCMAKE_BUILD_TYPE=Release", cfg)
         self.assertIn("-DCMAKE_OSX_ARCHITECTURES=arm64", cfg)
+        # Guest USB is off on macOS, so a build without the hook has no input.
+        self.assertIn("-DBW_EXPERIMENTAL_MACOS_KEYBOARD_HOOK=ON", cfg)
         self.assertIn("-DXBOXRECOMP_DIR=" + str(self.toolkit).replace("\\", "/"), cfg)
         self.assertIn("-DBW_GEN_DIR=" + str(self.gen).replace("\\", "/"), cfg)
         self.assertNotIn("-A", cfg)
@@ -336,6 +339,7 @@ class BuildCommandTests(unittest.TestCase):
         self.assertEqual(exe, str(self.work / "build" / "Release" / "bloodwake.exe"))
         self.assertIn("Visual Studio 17 2022", cfg)
         self.assertEqual(cfg[cfg.index("-A") + 1], "x64")
+        self.assertFalse(any("KEYBOARD_HOOK" in arg for arg in cfg))
         self.assertNotIn("--target", build)
 
     def test_missing_native_executable_fails(self):
