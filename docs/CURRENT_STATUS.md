@@ -64,9 +64,11 @@ Four were fixed on 2026-12-25:
 
 - Sound failed within seconds.
 - Remastered's first mission, "Fish in a Barrel", stopped the game during its
-  opening. It has since been played through by hand.
+  opening. It has since been played through by hand. Original's opening minute
+  also ran without problems.
 - The HUD disappeared while the guns fired, which looked like flashing. Playing
-  Remastered's Battle Mode by hand confirmed the fix.
+  Remastered's Battle Mode and Original's first mission by hand confirmed the
+  fix.
 - `tools/guest_memory_inventory.py`, a development tool, rejected correct
   generated code.
 

@@ -131,7 +131,8 @@ and no sound, showed the boat, crew, radar, HUD and water in play.
 
 These runs do not show how the game sounds. "Fish in a Barrel" was then played
 through by hand on 2026-12-25, in Remastered, with no problems reported.
-Original's first mission has not been tried.
+The mission's opening minute was also played by hand in Original that day, with
+no problems reported. It has not been finished there.
 
 **HUD during gunfire.** Playing Battle Mode by hand then showed the HUD flashing
 when shooting. Frame captures of the first mission, with scripted firing,
@@ -141,7 +142,8 @@ again within a batch of draws, so the HUD kept the casings' culling and was
 discarded. It does now, and two regression tests cover it. In a repeat capture
 with the fix, the HUD stayed on through 270 frames and two bursts of fire.
 Battle Mode was then played by hand again on 2026-12-25, in Remastered, and the
-HUD stayed on while the guns fired. Original has not been checked.
+HUD stayed on while the guns fired. It also stayed on in Original's first
+mission.
 
 ## Current regression coverage
 
