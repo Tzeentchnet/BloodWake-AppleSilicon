@@ -94,13 +94,53 @@ wall-clocked completed-flip value as `Game FPS`.
   accounting only; they do not validate audible output, device latency, or
   sound quality.
 
+## Generated-code check for xboxrecomp v0.17.0
+
+`fingerprints/generated.json` was remade on 2026-12-25. It had kept v0.16.0's
+file hashes after the update to v0.17.0, so new preparations failed. Two
+translations from separate clean v0.17.0 checkouts gave the same 37 files, and
+a full `--prepare-only` run then passed. The hashes were computed on a Mac from
+Windows line endings, as the check does; they were not confirmed on Windows.
+
+The v0.16.0 and v0.17.0 translations were built from the same sources and run
+in the diagnostic sandbox on an Apple M5, in Remastered. Both showed the same
+two faults, which have since been fixed:
+
+| Run | v0.16.0 translation | v0.17.0 translation |
+| --- | --- | --- |
+| Scripted menus to the first mission, no sound | Four boots, then stops on an unsupported texture | Same, at the same point |
+| Seeded 3D ocean scene, 300-frame window | 59.94 FPS, ends normally | 59.94 FPS, ends normally |
+| 18 seconds with the silent sound check | Sound chip fails | Sound chip fails |
+
+- **Sound.** A build from before the update passes the sound check, so the
+  failure came from the v0.17.0 runtime, not the translation. The update had
+  dropped this project's patch that keeps the toolkit from raising the sound
+  chip's sample-limit interrupt. With the interrupt on, the game restarted the
+  sound chip about 23 times a second, until the chip failed. The patch is back,
+  and `BW_APU_SSL_TICK=once` or `periodic` turns the interrupt on for testing.
+- **First mission.** "Fish in a Barrel" uses a pitch-linear A1R5G5B5 texture
+  (`color 10`), which the Metal renderer refused. It now draws that format,
+  with the same address, pitch and size checks as the other linear formats.
+
+With both fixes and the v0.17.0 translation, the scripted Remastered session
+ran four boots with the silent sound check on. No boot logged a sound-chip or
+Metal error. Both channels carried a signal without clipping, and one underflow
+of 25 frames was recorded, in the fourth boot. The mission ran at about 60 FPS
+until the 60-second limit (exit 124, as expected). A second run, with captures
+and no sound, showed the boat, crew, radar, HUD and water in play.
+
+These runs do not show how the game sounds. No one has played this build by
+hand, and Original's first mission was not tried.
+
 ## Current regression coverage
 
-Every suite below was rebuilt in Release mode and passed on 2026-12-24 on an
-Apple M5 with the macOS 26.5 SDK: 552 native tests and 141 Python tests. The
-sanitizer results are from earlier runs and were not repeated that day.
+Every suite below was rebuilt in Release mode and passed on 2026-12-24 or
+2026-12-25, on an Apple M5 with the macOS 26.5 SDK: 556 native tests and 149
+Python tests. The sound lifecycle test also passed on 2026-12-25 under
+AddressSanitizer with UndefinedBehaviorSanitizer, and under ThreadSanitizer,
+with no reports. The other sanitizer results are from earlier runs.
 
-- The Metal backend suite passes 376/376 tests, including texture-stage masks,
+- The Metal backend suite passes 380/380 tests, including texture-stage masks,
   combiner operations, cube reflection, mip selection, command-buffer and
   render-encoder batching, three-submission ownership, bounded multi-surface
   consolidation, private feedback with CPU-write fallback, exact quincunx
@@ -137,7 +177,7 @@ sanitizer results are from earlier runs and were not repeated that day.
   batches, 4,096-marker coalescing into one scope, persistent multi-draw and
   empty runs, conflicting/unknown rejection, no carry-over, and byte-identical
   Retail output.
-- The MSAA evidence harness passes 9/9 Python tests covering 2x/4x/8x memory
+- The MSAA evidence harness passes 10/10 Python tests covering 2x/4x/8x memory
   costs, strict schemas, non-finite and overflow rejection, missing evidence,
   and exact decision-threshold boundaries.
 - The Metal MSAA capability target passes 2/2 tests. The recorded Apple M5
@@ -178,7 +218,7 @@ sanitizer results are from earlier runs and were not repeated that day.
 - The DMA ownership suite passes 15/15. It has also passed focused TSan and
   ASan/UBSan runs.
 - The guest-memory inventory passed 21 synthetic tests, and the complete
-  Python suite passes 141/141.
+  Python suite passes 149/149.
 - The synthetic GPU capture suite passed 11 tests normally and under
   ASan/UBSan, with four focused TSan cases.
 - Windows and x86 execution were not validated on the Apple Silicon host.
@@ -572,6 +612,11 @@ Run the Python tests:
 ```sh
 build/venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 ```
+
+With Homebrew's SDL2, a sanitizer build of a test that uses SDL can hang or
+abort before it starts, because SDL2 cannot find SDL3. Set
+`DYLD_LIBRARY_PATH="$(brew --prefix sdl3)/lib"` and start the test program
+directly from that shell. `ctest` and `env` may drop the variable.
 
 For a toolkit checkout elsewhere, add `-DXBOXRECOMP_DIR=/path/to/xboxrecomp`
 when configuring. The input tests use virtual controllers and skip when a

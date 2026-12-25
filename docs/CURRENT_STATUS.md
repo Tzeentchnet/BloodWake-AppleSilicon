@@ -1,6 +1,6 @@
 # Current project status
 
-Updated 2026-12-24. This page is the authority on what the Apple Silicon port
+Updated 2026-12-25. This page is the authority on what the Apple Silicon port
 does today. Where another document disagrees with it, this page is right.
 
 ## Summary
@@ -24,7 +24,7 @@ been formally compared with a real Xbox, and gamepads do not work.
 | Texture filtering, detail distance | Work, and can be changed while playing |
 | F1 settings panel | Works. Settings that do nothing on a Mac are [greyed out with a reason](SETTINGS.md#settings-that-do-nothing-on-a-mac). |
 | Keyboard and mouse | Work in builds with the keyboard hook, which is off by default |
-| Sound | The full sound path runs and produces a signal. No one has yet confirmed how it sounds. |
+| Sound | Runs through CoreAudio, with both programs of the Xbox sound chip. No one has yet confirmed how it sounds. |
 | Game bug fixes | All 42 upstream changes are registered and the game-side ones are built. Two depend on widescreen and others on DirectX 11; see [EDITIONS.md](EDITIONS.md). |
 | Realistic water | Experimental and off by default. Covers only the sea's base layer, and looks almost the same as Retail. |
 
@@ -57,24 +57,24 @@ approximation of the Xbox's quincunx anti-aliasing filter. The
 
 ## Known problems
 
-Found in the 2026-12-24 documentation audit and not fixed yet:
+**`tools/guest_memory_inventory.py` rejects correct generated code.** It does
+not allow for four functions this fork renames, as the build script does. This
+affects development only.
 
-1. `tools/metal_msaa_evidence.py` accepts only a 24-bit depth format that Apple
-   M5 does not support and the renderer does not use. Its memory figures are
-   too low; see [METAL_QUALITY.md](METAL_QUALITY.md#metal-msaa-decision).
-2. Messages in `CMakeLists.txt`, `tools/play.py`, `tools/launcher.pyw` and
-   `tools/xbr_patches.py` name `docs/TOOLKIT_ISSUES.md` or `docs/SETUP.md`,
-   which are not in this repository. Many source comments cite other upstream
-   documents that are not here either.
+Two more were found and fixed on 2026-12-25: sound failing within seconds, and
+Remastered's first mission, "Fish in a Barrel", stopping the game during its
+opening. The mission now runs in a scripted session, but no one has played it
+by hand since. See
+[VALIDATION.md](VALIDATION.md#generated-code-check-for-xboxrecomp-v0170).
 
 ## Tests
 
-All of these passed on 2026-12-24, on an Apple M5 with the macOS 26.5 SDK, in
-new Release builds:
+All of these passed on 2026-12-24 or 2026-12-25, on an Apple M5 with the
+macOS 26.5 SDK, in new Release builds:
 
 | Suite | Passed |
 | --- | --- |
-| Metal backend | 376 |
+| Metal backend | 380 |
 | macOS window and F1 panel | 62 |
 | Sound-chip memory access (MMIO) | 35 |
 | DMA ownership | 15 |
@@ -85,11 +85,11 @@ new Release builds:
 | macOS host | 8 |
 | Sound output | 6 |
 | Metal MSAA capability and smoke, Metal smoke | 2, 2 and 1 |
-| **Native total** | **552** |
-| Python, including 66 for the diagnostic runner | 141 |
+| **Native total** | **556** |
+| Python, including 66 for the diagnostic runner | 149 |
 
-The sanitizer builds and the 100-run sound stress test recorded in
-[VALIDATION.md](VALIDATION.md) were not repeated that day. These suites use
+Of the sanitizer checks recorded in [VALIDATION.md](VALIDATION.md), only the
+sound one was repeated then. The 100-run sound stress test was not. These suites use
 synthetic data, so they do not show that the game looks or sounds right.
 
 ## Performance
@@ -123,10 +123,10 @@ Details are in the [performance task list](performance/ROADMAP.md) and
 
 ## What comes next
 
-1. Fix the [known problems](#known-problems) above.
-2. Add gamepad support to the input bridge.
-3. Play through more missions, listening to the sound and checking saves,
+1. Play through more missions, listening to the sound and checking saves,
    movies and split screen.
+2. Add gamepad support to the input bridge.
+3. Fix the [known problem](#known-problems) above.
 4. Compare private frames with a trustworthy reference.
 5. Prepare the missing performance scenes, and optimize only when a
    measurement shows what is slow.

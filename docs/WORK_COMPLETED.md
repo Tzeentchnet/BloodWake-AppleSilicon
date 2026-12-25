@@ -41,6 +41,10 @@ in [VALIDATION.md](VALIDATION.md).
   retains no samples, and reports synchronized aggregate signal, silence,
   clipping, queue, cadence, jitter, and latency metrics. Default CoreAudio
   startup and failure behavior remain unchanged.
+- Restored the patch that keeps the toolkit from raising the sound chip's
+  sample-limit interrupt, which the update to xboxrecomp v0.17.0 had dropped.
+  Without it the sound chip failed within seconds. The sound suite now checks
+  that the interrupt stays off by default.
 
 ## Metal renderer
 
@@ -61,8 +65,8 @@ in [VALIDATION.md](VALIDATION.md).
   and clamp addressing; point, linear, nearest-mip, and trilinear filtering;
   and restricted mip chains up to 12 levels.
 - Added BC1, BC2, BC3, swizzled R5G6B5, A8R8G8B8, X8R8G8B8, and supported
-  pitch-linear texture uploads with explicit bounds and active-surface alias
-  checks.
+  pitch-linear texture uploads, including A1R5G5B5, with explicit bounds and
+  active-surface alias checks.
 - Ported the retail ocean reflection path, including diffuse and specular
   reflection texture programs, dot-product mappings, Direct3D-compatible cube
   face selection, six-slice cube uploads, nearest-mip selection, and polygon
