@@ -1,6 +1,6 @@
 # Blood Wake water rendering
 
-Updated 2026-11-05.
+Updated 2026-12-24.
 
 This document is the source-grounded map of Blood Wake's water system for the
 Apple Silicon port. It separates simulation from presentation, records what
@@ -201,10 +201,10 @@ Executor tests cover persistent multi-draw runs, empty runs and empty scopes
 within runs, all three passes, four-view inheritance, and fail-closed
 recovery. Hook tests cover exact event order, Original passthrough, disabled
 and empty passes, invalid views, and guest register/stack preservation. A
-freshly prepared one-player Battle run demonstrated sustained gameplay,
-nonzero scopes for all three passes, and balanced view-0 counts. A post-fix
-repeat must still demonstrate zero rejection before the runtime boundary task
-is accepted; view-1 validation is a later non-blocking protocol check.
+one-player Battle run then recorded 186,893 scopes for each of the three passes
+and 2,915 balanced view-0 pairs with zero rejection, which completed the runtime
+check for single-player play. Split-screen views (view 1 and up) are still
+unchecked.
 
 The marker is authoritative because it originates at a validated title
 boundary and travels in command order. A register-combiner pattern is not
@@ -329,7 +329,7 @@ presets.
 | Fog visibility | Yes | Verified | Bounds optional strength | It is not water thickness |
 | Diffuse/specular colors | Available to common shader | Verified | Not specially reinterpreted | Semantics vary by pass |
 | Four texture-coordinate vectors | Available to common shader | Verified | Two are used on pass 1 | Remaining semantics need pass-specific proof |
-| Retail sky cube | Yes on reflection pass | Verified | Not used by current optional branch | Pass 2 is not explicitly marked |
+| Retail sky cube | Yes on reflection pass | Verified | Not used by current optional branch | Pass 2 is marked, but the optional shader leaves it Retail |
 | Sampler/mip state | Yes | Verified | Retail sampling and optional anisotropy | Some water stages may be unmipped or point filtered |
 | Scene color before water | No shader contract | Verified absent | None | Required for conventional refraction |
 | Shader-readable scene depth | No | Verified absent | None | Bound depth testing is not a sampled thickness field |
@@ -386,9 +386,9 @@ detail that the title did not submit.
 
 ### Texture restoration
 
-The DX11 texture-restoration feature deliberately excludes water textures,
-normal maps, cube maps, and effect sprites. The Metal water path therefore
-continues to use the title's original water and effect art. Any future asset
+Texture restoration exists only in the Windows DX11 renderer, and even there it
+excludes water textures, normal maps, cube maps, and effect sprites. The Metal
+water path therefore continues to use the title's original water and effect art. Any future asset
 replacement would be a separate policy decision and is out of scope here.
 
 ## 7. Existing Remastered water-related work
@@ -397,7 +397,7 @@ replacement would be a separate policy decision and is out of scope here.
 | --- | --- | --- |
 | Native ocean evaluation | Exact acceleration of render-vertex work only | Implemented with fallback and verification |
 | High-FPS water interpolation/cache | Extra render frames only; simulation state restored | Implemented |
-| Split-screen sea detail | Title-defined render LOD factor | Implemented |
+| Split-screen sea detail | Title-defined render LOD factor | Implemented; not tested in play on macOS |
 | Distant wake foam | Rebuilds lower mip alpha for pass 3 | Implemented in shared game-side hook |
 | Retail dot/cube reflection | Translates NV2A reflection stages | Implemented in Metal |
 | Metal anisotropy | Eligible linear, mipmapped stages only | Implemented |
@@ -420,16 +420,17 @@ reflection depth.
 
 These are the safest next investigations:
 
-1. **Tag all three ocean passes explicitly.** Add versioned pass identity at
-   validated title boundaries rather than classifying by shader state.
+1. **Tag all three ocean passes explicitly.** *Done.* Versioned pass identity
+   comes from validated title boundaries, not from shader state.
 2. **Build same-execution A/B capture.** Alternate one isolated treatment
    within a single bounded run and pair adjacent stable frames. Separate runs
    drift too much for pixel comparison.
 3. **Re-evaluate pass-1 shaping.** Treat stage 0 as a water sample, not as the
    complete sky reflection, and tune only after representative pass-isolated
    evidence.
-4. **Prototype optional pass-2 shaping.** Once pass 2 is explicitly marked,
-   adjust the existing cube result with the title's own normal/view basis.
+4. **Prototype optional pass-2 shaping.** Pass 2 is now explicitly marked, so
+   the existing cube result can be adjusted with the title's own normal/view
+   basis.
    Keep alpha, pass order, and fallback exact.
 5. **Measure anisotropy on actual water stages.** Record which stages are
    linear and mipmapped before expecting a visible difference.
@@ -503,9 +504,9 @@ The existing ABBA benchmark and its limits are documented in
 - Bounded private runs prove that the explicit marker and optional pipeline
   activate on the earlier lit-only runtime path without observed marker
   rejection or unsupported marked-pass fallback in the exercised scene.
-- Source and synthetic tests prove the new view, reflection-run, and foam-run
-  lifecycle. Those new events do not yet have representative private runtime
-  acceptance evidence.
+- Source and synthetic tests prove the view, reflection-run, and foam-run
+  lifecycle. A one-player Battle run confirmed it in real gameplay with zero
+  rejection; split screen has no such evidence.
 - The controlled ABBA benchmark records a measurable whole-command-buffer
   cost for the optional shader. It is not isolated fragment cost.
 - The user's hands-on assessment is that the current treatment looks almost
@@ -519,8 +520,8 @@ The existing ABBA benchmark and its limits are documented in
 
 ## 11. Open research questions
 
-1. Do freshly prepared single-player and split-screen runs report balanced
-   view scopes, nonzero counts for all three passes, and zero rejection?
+1. Do split-screen runs report balanced view scopes, nonzero counts for all
+   three passes, and zero rejection, as single-player runs already do?
 2. What is the precise channel role of the pass-1 stage-0 sample across every
    animated water frame and weather state?
 3. Which pass-1 and pass-2 interpolants are stable semantic inputs across all
@@ -529,13 +530,11 @@ The existing ABBA benchmark and its limits are documented in
    controls its final blend?
 5. Which water stages have usable mip chains and linear minification, making
    anisotropy relevant?
-6. Can the DX11 distant-water-line depth-copy fix be ported without adding an
-   extra synchronization point or violating private-target ownership?
-7. How much of the near-Retail appearance is caused by conservative strength,
+6. How much of the near-Retail appearance is caused by conservative strength,
    and how much is caused by the later unchanged reflection/foam passes?
-8. What same-execution capture point can freeze camera and title phase without
+7. What same-execution capture point can freeze camera and title phase without
    changing simulation behavior?
-9. Would a pass-2-only optional treatment produce a meaningful improvement
+8. Would a pass-2-only optional treatment produce a meaningful improvement
    before any scene-color/depth contract is justified?
 
 ## 12. Code and documentation map
@@ -559,7 +558,8 @@ The existing ABBA benchmark and its limits are documented in
 - [`src/gpu/bw_rc_hlsl.c`](../src/gpu/bw_rc_hlsl.c): DX11 reference
   translation for NV2A texture stages and register combiners.
 - [`src/gpu/bw_d3d11.c`](../src/gpu/bw_d3d11.c): Retail reflection reference
-  and the original distant-water-line fix design.
+  and the original distant-water-line fix design. Windows only, like
+  `bw_rc_hlsl.c`; both are kept as references.
 - [`src/bw_settings.c`](../src/bw_settings.c): user-facing water, filtering,
   split-detail, and visual-fix settings.
 - [Metal quality settings](METAL_QUALITY.md): current optional-preset behavior

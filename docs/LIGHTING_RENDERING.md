@@ -288,8 +288,10 @@ As a result, these existing Remastered features are currently DX11-only:
 - texture restoration; and
 - the DX11 GPU vertex-program path.
 
-[`bw_settings.c`](../src/bw_settings.c) reports those capabilities as
-unsupported on Metal rather than accepting no-op settings.
+[`bw_settings.c`](../src/bw_settings.c) reports the settings for these as
+unsupported on Metal, so F1 disables them. Widescreen is also unavailable: the
+Metal path always draws 4:3. See
+[SETTINGS.md](SETTINGS.md#settings-that-do-nothing-on-a-mac).
 
 ### Fail-closed behavior
 

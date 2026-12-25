@@ -1,6 +1,6 @@
 # Modern water TODO
 
-Updated 2026-11-05.
+Updated 2026-12-24.
 
 This is the implementation tracker for
 [the modern water plan](MODERNIZATION.md).
@@ -62,12 +62,12 @@ Runtime validation status:
   and activated Metal private reflection depth.
 - Split-screen/view-1 validation remains deferred and does not block
   single-player visual work.
-- Later modern-water visual phases are paused while cold pipeline behavior,
-  presentation pacing, broader Native 4x/60 qualification, and any measured
-  conditional headroom work are completed; their dependencies and acceptance
+- Later modern-water visual phases are paused while broader Native 4x/60
+  qualification and any measured conditional headroom work are completed; their dependencies and acceptance
   gates remain below.
 
-Validation completed for this implementation:
+Validation at the time of this implementation (current counts are in
+[CURRENT_STATUS.md](../CURRENT_STATUS.md#tests)):
 
 - Metal backend suite: 333/333 tests passed.
 - Hook portability suite: 10/10 tests passed.

@@ -1,5 +1,9 @@
 # Metal quality settings
 
+How detail distance, texture filtering, resolution, optional water and
+anti-aliasing behave in the Metal renderer, with the measurements behind each
+decision. [SETTINGS.md](SETTINGS.md) is the shorter guide for players.
+
 ## Adjustable LOD
 
 The native Apple Silicon build uses the same Remastered draw-distance hook as
@@ -44,18 +48,19 @@ The exact-default row uses consecutive rolling reports emitted at or after
 presented frame 900 and before the guest relaunch transition. Cold windows
 remain recorded:
 they include 296-330 ms shader/workload warm-up maxima and average as low as
-53.22 FPS. Current Native/auto, LOD, filtering, quincunx approximation, draw
-coverage, and Retail-water defaults remain unchanged. Sustained 4x/60 is
-claimed for the representative workload; cold pipeline warm-up and broader
-mission pacing remain open.
+53.22 FPS. Later repeated runs did not reproduce that band, so it is retired;
+the latest cold maxima were 232.569-239.077 ms with every pipeline preloaded.
+Current Native/auto, LOD, filtering, quincunx approximation, draw coverage, and
+Retail-water defaults remain unchanged. Sustained 4x/60 is claimed for the
+representative workload only; broader mission pacing remains open.
 
 The GPU metric includes direct presentation and is not directly comparable to
 the older render-only command metric. Fixed-cap p95 ranges include later,
 lighter scene phases whose GPU-duration windows overlap command-role changes;
 the exact-default qualification is the stable default-policy evidence.
-The final code passes 337/337 Metal backend tests, seven focused
-ownership/publication cases under ASan/UBSan, and 62/62 macOS presenter tests.
-Direct package-power and temperature evidence remains blocked on approved
+The code measured here passed the full Metal backend and macOS presenter
+suites and seven focused ownership/publication cases under ASan/UBSan. Current
+test counts are in [CURRENT_STATUS.md](CURRENT_STATUS.md#tests). Direct package-power and temperature evidence remains blocked on approved
 privileged instrumentation.
 
 ### Historical synchronized baseline
@@ -89,7 +94,7 @@ The first ownership-safe optimization is now implemented. Cached color
 targets retain exact guest-resolution synchronization snapshots, so an
 unchanged target can reuse its private Metal texture without another
 guest-to-private upload and scale pass. Any byte change forces the established
-seed path. The 333-case Metal suite covers unchanged reactivation, CPU
+seed path. The Metal suite covers unchanged reactivation, CPU
 mutation, subsequent reuse, target switching, and the existing CPU-write
 counterexample.
 
@@ -100,12 +105,11 @@ the first 1x window measured 16.76 ms / 30.02 ms. Sustained windows still
 reached 50.27 ms / 65.24 ms at 4x and 22.40 ms / 36.77 ms at 2.25x. Because
 scene progression, process ordering, power, and temperature were not held
 constant, these repeats establish that the cache path is active and
-correct—not a precise performance percentage. CPU/GPU serialization remains
-the dominant next boundary.
+correct—not a precise performance percentage. CPU/GPU serialization was the
+dominant boundary at that stage; the bounded ownership described above has
+since removed it.
 
-The matrix does not change product defaults. Native scale, a 1080p-class
-default, adaptive internal resolution, and a 60 FPS cap remain explicit
-policy choices to evaluate after the synchronization work is measured. A
+That matrix did not change product defaults. A
 separate sustained 4x run slowed from about 14.8 to 12.7 FPS, but scene
 progression was not fixed and no direct thermal or package-power telemetry was
 collected, so that observation is not attributed to thermal throttling.
@@ -140,7 +144,7 @@ existing fog visibility and Retail alpha is preserved. There are no new
 textures, art, depth reads, refraction, depth absorption, foam, or shoreline
 effects.
 
-The complete 333-case Metal suite includes exact default-Retail output,
+The Metal suite includes exact default-Retail output,
 marked-only enhancement, unmarked recovery, unsupported-state fallback,
 frame-boundary activation, edition gating, strict startup parsing, and the
 diagnostic benchmark state machine. It also covers typed lit, reflection, and
@@ -194,16 +198,22 @@ default-off, and excluded from quality presets.
 The DX11 `BW_VFX_MSAA` setting is not implemented by the Metal backend and is
 reported as unsupported rather than silently accepted.
 
-At the currently verified 2560x1920 internal size, one BGRA8 colour target is
-18.75 MiB and one Z24S8 depth/stencil target is another 18.75 MiB. Keeping the
-authoritative single-sample pair while adding multisample colour and depth has
-these lower-bound attachment costs:
+The backend draws into `BGRA8Unorm` colour and `Depth32Float_Stencil8` depth.
+At the currently verified 2560x1920 internal size, an Apple M5 needs 19.0 MiB
+for the colour target and 23.9 MiB for depth/stencil. Keeping that
+single-sample pair while adding multisample colour and depth costs:
 
 | Sample count | Multisample pair added | Single + multisample pairs |
 | --- | ---: | ---: |
-| 2x | 75 MiB | 112.5 MiB |
-| 4x | 150 MiB | 187.5 MiB |
-| 8x | 300 MiB | 337.5 MiB |
+| 2x | 85.9 MiB | 128.8 MiB |
+| 4x | 171.8 MiB | 214.7 MiB |
+| 8x | 343.5 MiB | 386.4 MiB |
+
+These are the sizes Metal reported through
+`heapTextureSizeAndAlignWithDescriptor:` for private render targets on
+2026-12-24. Earlier versions of this table assumed a 24-bit depth format
+(`Depth24Unorm_Stencil8`) that Apple M5 does not support, and were about 13%
+too low.
 
 These figures exclude presentation, seed/readback resources, cached inactive
 targets, textures, resolve traffic, and driver allocation overhead. MSAA would
@@ -226,14 +236,17 @@ remain the Metal alternatives.
 
 `tools/metal_msaa_evidence.py` is a standalone decision harness. It does not
 create multisample resources, alter rendering, or make `BW_VFX_MSAA` supported.
-It accepts only the currently documented BGRA8/Z24S8 attachment pair, 2x/4x/8x
+It accepts only a BGRA8 colour and `depth24unorm_stencil8` depth pair, 2x/4x/8x
 sample counts, 1x/2x/4x render-scale labels, and positive Metal texture
-dimensions no larger than 16384. All retained-attachment, resolve-target, and
-minimum resolve-traffic calculations use checked unsigned 64-bit arithmetic.
+dimensions no larger than 16384. **That depth format is not the one the
+renderer uses**, so the tool's memory figures are too low, and it must be
+updated to `Depth32Float_Stencil8` before any real evaluation. All
+retained-attachment, resolve-target, and minimum resolve-traffic calculations use checked unsigned 64-bit arithmetic.
 
 Fix the limits before collecting a run, then create a JSON record template.
 For example, this records a 4x cell whose attachment limit is exactly the
-187.5 MiB lower bound; it is not a project-wide approval policy:
+187.5 MiB that the tool computes for its 24-bit depth format; it is not a
+project-wide approval policy:
 
 ```sh
 python3 tools/metal_msaa_evidence.py template \

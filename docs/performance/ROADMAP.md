@@ -19,9 +19,8 @@ vertex or GPU-pass work.
 
 ## Current objective
 
-Preserve the accepted Native/auto 4x quality contract while removing
-pipeline-related cold hitches, attributing and tightening presentation tails,
-and qualifying representative missions, split-screen, long-duration runs, and
+Preserve the accepted Native/auto 4x quality contract while qualifying
+representative missions, split-screen, long-duration runs, and
 available Apple Silicon classes. The accepted Battle baseline remains
 59.98-60.01 FPS with 14.87-15.26 ms combined-GPU p95 after warm-up; it is a
 regression gate, not evidence for untested workloads.
@@ -775,4 +774,4 @@ Related tracked documentation:
 - [Modern water tracker](../water/ROADMAP.md)
 - [Validation evidence](../VALIDATION.md)
 - [Metal quality and policy](../METAL_QUALITY.md)
-- [Build and diagnostic workflow](../BUILDING.md)
+- [Building](../BUILDING.md) and [diagnostics](../DIAGNOSTICS.md)

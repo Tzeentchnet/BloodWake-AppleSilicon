@@ -1,9 +1,9 @@
 # Apple Silicon work completed
 
-Updated 2026-11-06. This document records implemented Apple Silicon work.
-Current status and remaining work are in
-[CURRENT_STATUS.md](CURRENT_STATUS.md); measured results and
-test coverage are in [VALIDATION.md](VALIDATION.md).
+Updated 2026-12-24. This is the record of what has been built for the Apple
+Silicon port. What works today and what is left are in
+[CURRENT_STATUS.md](CURRENT_STATUS.md); measured results and test coverage are
+in [VALIDATION.md](VALIDATION.md).
 
 ## Native runtime and presentation
 
@@ -117,7 +117,14 @@ test coverage are in [VALIDATION.md](VALIDATION.md).
   render geometry, the three Retail ocean passes, the lit-pass marker, Metal
   shader inputs, optional-preset limits, mechanics-safe opportunities, and
   open evidence questions. It records that the current treatment is
-  intentionally subtle and that the distant-water-line fix remains DX11-only.
+  intentionally subtle.
+- Extended the ocean markers to the reflection and foam passes and to each
+  water view, and confirmed them in a one-player Battle run with zero
+  rejections.
+- Ported the distant-water-line fix (`OCEAN_REFLECT_SINGLE`) to Metal. It copies
+  scene depth once per water view into a private depth target and never changes
+  the scene's own depth. A failure is logged and falls back to the shipped
+  reflection.
 - Added the source-grounded
   [lighting/rendering dossier](LIGHTING_RENDERING.md), tracing title scene
   ownership through CPU fixed-function/vertex-program evaluation and Metal
@@ -202,9 +209,8 @@ test coverage are in [VALIDATION.md](VALIDATION.md).
   matrix and extended fixed timing storage through one exact-default hour.
   Runtime collection remains blocked by strict wall/submission, physical
   input, workload-seed, hardware, and privileged-telemetry gaps.
-- Passed 376/376 Metal backend tests after the latest implementation changes,
-  focused pipeline/presentation sanitizer coverage, and 66/66 isolated
-  diagnostic-runner tests.
+- Passed the full Metal backend and diagnostic-runner suites after these changes,
+  with focused pipeline/presentation sanitizer coverage.
 
 ## Input
 
@@ -215,8 +221,8 @@ test coverage are in [VALIDATION.md](VALIDATION.md).
   controller connection changes.
 - Added a separately compiled synthetic-input diagnostic that verifies a guest
   state query can observe Start, Down, and A.
-- Added a strict built-in `remastered-boot-menu-to-gameplay-v1` script. It
-  generates direct Xbox-equivalent Start, D-pad Down, and A press/release
+- Added strict built-in `remastered-boot-menu-to-gameplay-v1` and two-player
+  `remastered-boot-menu-to-gameplay-2p-v1` scripts. Each generates direct Xbox-equivalent Start, D-pad Down, and A press/release
   packets on guest polling epochs, requires the diagnostic synthetic-input
   build and Remastered selection, and releases state on completion, focus
   loss, and shutdown.
@@ -233,7 +239,7 @@ test coverage are in [VALIDATION.md](VALIDATION.md).
 - Added configurable gameplay mouse input through the native controller
   bridge, including synchronized relative deltas, focus/capture release,
   sensitivity, inversion, response curve, left/right stick selection, and
-  larger-magnitude merging with keyboard/controller axes.
+  larger-magnitude merging with the keyboard axes.
 - The current input-enabled build is user-confirmed for menu navigation and
   in-game play. Feedback, reconnect, focus-loss, and complete device-lifecycle
   behavior remain experimental.
@@ -295,8 +301,9 @@ test coverage are in [VALIDATION.md](VALIDATION.md).
 - CPU/GPU ownership is coordinated for tracked color surfaces and bounded
   submission resources. General guest aliases and concurrent CPU access
   outside those explicit boundaries are not solved.
-- Guest USB, physical gamepads, FMV, saves, other editions, and broad mission
-  coverage are not complete Apple Silicon features. Native APU audio is
+- Guest USB and physical gamepads are not connected on macOS, widescreen is not
+  implemented, and FMV, saves, split screen and broad mission coverage are not
+  verified. Native APU audio is
   implemented and regression-tested, but audible retail output, quality, and
   sustained gameplay remain unconfirmed. The headless audit validates
   aggregate signal/timing only and is not an audible-output fallback.

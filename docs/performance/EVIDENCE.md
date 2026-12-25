@@ -6,9 +6,9 @@ Last updated: 2026-11-07
 This document records the base-game frame-rate and efficiency investigation
 that temporarily takes priority over later modern-water visual work. The
 Native 4x/30 closure and representative sustained Native 4x/60 continuation
-are complete at unchanged quality. The next program targets cold pipeline
-stalls, presentation pacing, broader workload/device qualification, and only
-then evidence-gated CPU or GPU headroom. It separates measured behavior from
+are complete at unchanged quality. The pipeline warm-up and presentation-pacing
+work that followed is also finished. Broader workload/device qualification comes
+next, and only then evidence-gated CPU or GPU headroom. This record separates measured behavior from
 hypotheses and product-policy decisions. Retail-derived saves, launch records,
 pipeline traces and archives, profiles, logs, frames, and prepared game data
 remain private and must not be committed.
@@ -1272,5 +1272,5 @@ Related tracked documentation:
 
 - [Validation evidence](../VALIDATION.md)
 - [Metal quality and policy](../METAL_QUALITY.md)
-- [Build and diagnostic workflow](../BUILDING.md)
+- [Building](../BUILDING.md) and [diagnostics](../DIAGNOSTICS.md)
 - [Native feature roadmap](../NATIVE_FEATURE_ROADMAP.md)

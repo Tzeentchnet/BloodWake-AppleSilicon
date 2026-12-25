@@ -1,9 +1,13 @@
 # Apple Silicon validation
 
-Updated 2026-11-05. This document records measured behavior and regression
-coverage. Implementation history is in
-[WORK_COMPLETED.md](WORK_COMPLETED.md), and current priorities are in
-[CURRENT_STATUS.md](CURRENT_STATUS.md).
+Updated 2026-12-24. This is the evidence record for the Apple Silicon port:
+what was run, what was measured, and what each result does and does not prove.
+[CURRENT_STATUS.md](CURRENT_STATUS.md) is the short version and
+[WORK_COMPLETED.md](WORK_COMPLETED.md) lists what was built.
+
+The retail runs are in roughly the order they happened. Earlier entries
+describe the code as it was then, so later sections can supersede them. The
+[regression coverage](#current-regression-coverage) section is current.
 
 ## Playable retail run
 
@@ -44,8 +48,9 @@ wall-clocked completed-flip value as `Game FPS`.
 - That 4x run had no sound because it predated the native APU dispatch
   implementation. It does not indicate a presentation/scaling audio
   regression, but it is also not evidence that the new audio path is audible.
-- Physical gamepads, feedback, reconnect behavior, focus-loss recovery, and
-  the complete input lifecycle remain unverified.
+- Physical gamepads are not connected to the game on macOS. Feedback, reconnect
+  behavior, focus-loss recovery, and the complete input lifecycle remain
+  unverified.
 
 ## Native audio validation
 
@@ -91,7 +96,11 @@ wall-clocked completed-flip value as `Game FPS`.
 
 ## Current regression coverage
 
-- The Metal backend suite passes 337/337 tests, including texture-stage masks,
+Every suite below was rebuilt in Release mode and passed on 2026-12-24 on an
+Apple M5 with the macOS 26.5 SDK: 552 native tests and 141 Python tests. The
+sanitizer results are from earlier runs and were not repeated that day.
+
+- The Metal backend suite passes 376/376 tests, including texture-stage masks,
   combiner operations, cube reflection, mip selection, command-buffer and
   render-encoder batching, three-submission ownership, bounded multi-surface
   consolidation, private feedback with CPU-write fallback, exact quincunx
@@ -137,7 +146,7 @@ wall-clocked completed-flip value as `Game FPS`.
 - The standalone Metal MSAA smoke target passes 2/2 tests. The recorded Apple
   M5 passes synthetic 2x/4x/8x color, depth/stencil, resolve, readback, and
   explicit error checks; this is not game-renderer or visual evidence.
-- The focused macOS diagnostic suite passes 59/59 tests, including strict
+- The focused macOS diagnostic suite passes 66/66 tests, including strict
   edition and built-in script selection, bounded marker/fingerprint summary
   parsing, typed relaunch outcomes, integrity-failure precedence, boot-cap
   reporting, explicit audio isolation, and strict headless-audit authorization
@@ -166,10 +175,10 @@ wall-clocked completed-flip value as `Game FPS`.
 - The MMIO host suite reached 35/35 with the synthetic retirement model.
   Counterexample tests demonstrate unsafe behavior; passing them does not mean
   production retirement is safe.
-- The DMA ownership suite passed 13 tests normally and under focused TSan and
+- The DMA ownership suite passes 15/15. It has also passed focused TSan and
   ASan/UBSan runs.
 - The guest-memory inventory passed 21 synthetic tests, and the complete
-  Python suite now passes 117/117.
+  Python suite passes 141/141.
 - The synthetic GPU capture suite passed 11 tests normally and under
   ASan/UBSan, with four focused TSan cases.
 - Windows and x86 execution were not validated on the Apple Silicon host.
@@ -177,10 +186,12 @@ wall-clocked completed-flip value as `Game FPS`.
   references, and 10 native fix sources matching the recorded `e631edd`
   baseline.
 
-The direct-present and scaled-target paths now also have hands-on 4x visual
-confirmation. Formal reference comparison and controlled frame-time and
-memory measurements remain outstanding, so no scaled-performance claim is
-recorded yet.
+The direct-present and scaled-target paths also have hands-on 4x visual
+confirmation, and their controlled frame times are under
+[GPU-private feedback and sustained Native 4x/60](#gpu-private-feedback-and-sustained-native-4x60).
+Formal reference comparison and memory measurements remain outstanding.
+
+## Retail diagnostic runs
 
 After the runtime-settings, LOD/filtering, and mouse changes, a fresh
 keyboard-enabled Release executable completed a 30-second isolated
@@ -437,9 +448,9 @@ marker rejection. The exact Native/auto, match-display run selected 4x
 33.3 ms median gate without a quality-setting change.
 
 The final two-run matrix measured 38.50-45.30 FPS at 1x,
-37.95-47.62 FPS at 2.25x, and 32.08-36.14 FPS at 4x. The complete Metal suite
-passes 337/337, seven focused ownership/publication cases pass under
-ASan/UBSan, and the macOS presenter suite passes 62/62. The measured
+37.95-47.62 FPS at 2.25x, and 32.08-36.14 FPS at 4x. The complete Metal and
+presenter suites of that time passed, as did seven focused
+ownership/publication cases under ASan/UBSan. The measured
 executable SHA-256 is
 `fee23401f7c42a13744b5c1bd6521bbc22ea93cbffe8c17e091337f693496891`.
 Post-matrix `pmset -g therm` reported no thermal or performance warning, but
@@ -485,13 +496,15 @@ Cold exact-default windows are not hidden: they averaged as low as 53.22 FPS
 and contained 296-330 ms shader/workload warm-up maxima. Qualification uses
 consecutive rolling reports emitted at or after presented frame 900 and
 before the guest relaunch transition. A 59.94 Hz cap cannot compensate for a
-cold stall with faster frames, so cold pipeline warm-up remains separate
-follow-up work.
+cold stall with faster frames, so cold pipeline warm-up was followed up
+separately. Repeated later runs did not reproduce the 296-330 ms band, and it
+is retired; the latest cold maxima were 232.569-239.077 ms. See PERF-028 to
+PERF-033 in [the performance tracker](performance/ROADMAP.md).
 
 The measured executable SHA-256 is
 `3516f2e2906347880bcf20dd8f2966a0c32b46776e620923d694f097e4d37562`.
-The final source passes 337/337 Metal backend tests, seven focused
-ASan/UBSan ownership/feedback cases, and 62/62 macOS presenter tests.
+That source passed the Metal backend and macOS presenter suites of the time and
+seven focused ASan/UBSan ownership/feedback cases.
 
 ### Water visual-review boundary
 
@@ -524,45 +537,47 @@ passes. See [WATER_RENDERING.md](WATER_RENDERING.md).
 
 ## Running the regression suites
 
-With CMake, SDL2, and the pinned toolkit available:
+None of these need your disc or any game files. You need CMake, SDL2, OpenSSL
+and the pinned toolkit in `build/xboxrecomp`, with `CMAKE_PREFIX_PATH` set as in
+[BUILDING.md](BUILDING.md#1-install-the-tools).
+
+Build and run one native suite, here the Metal backend:
 
 ```sh
-cmake -S tests/metal_backend -B build/test-metal-backend
-cmake --build build/test-metal-backend
-ctest --test-dir build/test-metal-backend --output-on-failure
+cmake -S tests/metal_backend -B build/tests/metal_backend \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build/tests/metal_backend --parallel
+ctest --test-dir build/tests/metal_backend --output-on-failure
+```
 
-cmake -S tests/metal_smoke -B build/test-metal-smoke
-cmake --build build/test-metal-smoke
-ctest --test-dir build/test-metal-smoke --output-on-failure
+Change the folder name for the others:
 
-cmake -S tests/apu_output -B build/test-apu-output
-cmake --build build/test-apu-output
-ctest --test-dir build/test-apu-output --output-on-failure
+| Suite in `tests/` | Covers |
+| --- | --- |
+| `metal_backend` | The renderer |
+| `metal_smoke` | Metal itself |
+| `metal_msaa_capability`, `metal_msaa_smoke` | Multisampling on this Mac. Not used by the game. |
+| `macos_presenter` | Window, F1 panel, presentation. One case opens a real window. |
+| `macos_host` | Startup, settings and shutdown |
+| `input_integration` | Keyboard, mouse, virtual controllers and scripts |
+| `apu_output` | Sound output and the DSP |
+| `mmio_host` | Sound-chip memory access and shutdown models |
+| `dma_ownership` | Memory-sharing models; see [its README](../tests/dma_ownership/README.md) |
+| `hook_portability` | Water markers and replaced game functions |
+| `support_port` | Settings, editions and shared support code |
+| `gpu_capture` | The synthetic capture and replay fixture |
 
-cmake -S tests/input_integration -B build/test-input-integration
-cmake --build build/test-input-integration
-ctest --test-dir build/test-input-integration --output-on-failure
+Run the Python tests:
 
-cmake -S tests/macos_presenter -B build/test-macos-presenter
-cmake --build build/test-macos-presenter
-ctest --test-dir build/test-macos-presenter --output-on-failure
-
-cmake -S tests/macos_host -B build/test-macos-host
-cmake --build build/test-macos-host
-ctest --test-dir build/test-macos-host --output-on-failure
-
-cmake -S tests/mmio_host -B build/test-mmio-host
-cmake --build build/test-mmio-host
-ctest --test-dir build/test-mmio-host --output-on-failure
-
+```sh
 build/venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-For a toolkit checkout outside `build/xboxrecomp`, pass
-`-DXBOXRECOMP_DIR=/path/to/xboxrecomp` when configuring the relevant CMake
-suite. Input tests use isolated virtual controllers and skip when a physical
-controller is connected.
+For a toolkit checkout elsewhere, add `-DXBOXRECOMP_DIR=/path/to/xboxrecomp`
+when configuring. The input tests use virtual controllers and skip when a
+physical controller is connected. The `mmio_host` counterexamples pass when they
+reproduce a *known unsafe* behavior; they do not show that it is fixed.
 
 For a bounded retail run, use the
-[isolated native diagnostic](BUILDING.md#isolated-native-diagnostic). Keep its
+[isolated native diagnostic](DIAGNOSTICS.md#isolated-native-diagnostic). Keep its
 output private.

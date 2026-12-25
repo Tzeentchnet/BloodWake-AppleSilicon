@@ -1,16 +1,18 @@
 # Native feature roadmap
 
-This roadmap records the investigation and implementation status for native
-runtime settings, mouse input, data-driven mods, renderer quality,
-lighting/rendering modernization, upstream fixes, and water rendering. Retail
-files, generated code, captures, and locally exported definition data remain
-private and must not be committed.
+This roadmap covers features for the Apple Silicon build: input, runtime
+settings, mods, renderer quality, lighting and water. It says what is done and
+what blocks the rest. [CURRENT_STATUS.md](CURRENT_STATUS.md) is the short
+version. Retail files, generated code, captures, and locally exported
+definition data remain private and must not be committed.
 
 ## Status
 
 | Area | Current status | Next evidence or implementation boundary |
 | --- | --- | --- |
-| F1 settings | Implemented and integration-tested | Add a title-state pause hook only after menus, gameplay, cutscenes, and transitions can be distinguished safely. |
+| F1 settings | Implemented and integration-tested; settings that do nothing on macOS are disabled with a reason | Add a title-state pause hook only after menus, gameplay, cutscenes, and transitions can be distinguished safely. |
+| Gamepads | Not connected: the input bridge reads only keyboard and mouse, and guest USB is disabled | Feed the toolkit's existing SDL gamepad state into the bridge on port 0, then more ports, then rumble. |
+| Widescreen | Not implemented on Metal; always 4:3 | Give the Metal backend wide targets and markers so `bw_ws_init` can enable it, then the HUD-corner option. |
 | Gameplay mouse | Implemented | Validate sensitivity and steering/aim choices in sustained gameplay. |
 | Point-and-click menus | Blocked on menu UI mapping | Identify menu state and selectable rectangles, then map letterboxed drawable coordinates into the 640x480 guest UI. |
 | Ship/weapon profiles | Research blocked on field ownership | Instrument definition construction locally and prove named fields, units, ranges, aliases, and lifetimes before writing any override. |
@@ -18,7 +20,7 @@ private and must not be committed.
 | Adjustable LOD | Implemented | Validate 1x-8x visually in both editions; Original remains fixed at 1x. |
 | Metal filtering | Implemented | Collect oblique water/cliff comparisons and GPU timings for 1x/4x/8x/16x. |
 | Metal MSAA | No-go; synthetic smoke complete | Apple M5 passes 2x/4x/8x synthetic color/depth/resolve, but game-scene attachment ownership and the controlled visual/GPU-time/memory matrix are still required. |
-| Base Metal performance | Three-submission ownership, GPU-private feedback, multi-target consolidation, and combiner specialization validated; representative Native/auto 4x is display-limited near 60 FPS after cold warm-up | Attribute and remove cold pipeline stalls, measure presentation tails, qualify broader workloads/devices, then port vertex work or optimize GPU passes only for a measured miss. |
+| Base Metal performance | Three-submission ownership, GPU-private feedback, multi-target consolidation, and combiner specialization validated; representative Native/auto 4x is display-limited near 60 FPS after cold warm-up. Pipeline warm-up and presentation measurement are complete | Qualify broader workloads/devices, then port vertex work or optimize GPU passes only for a measured miss. |
 | Lighting and renderer modernization | Current path and options mapped | Inventory representative fixed-function, vertex-program, light, material, and shadow use; then pilot an explicitly marked opaque fixed-function family with a semantic Metal lighting contract. |
 | Upstream fixes | Registry/source parity verified; Metal distant-water reflection depth ported | Re-run the offline parity checker whenever upstream changes and retain explicit fallback coverage for the Metal private-depth path. |
 | Realistic water | Three pass boundaries and private reflection depth validated in representative gameplay; base-performance budget now measured | Resume refraction, absorption, SSR, foam, and modern composition through the separate visual plan with per-phase performance gates. |
@@ -37,6 +39,12 @@ modes:
 - `frame`: an immutable renderer choice is selected at a flip boundary;
 - `restart`: the panel saves the setting and marks it pending;
 - `unsupported`: the control is disabled with a reason.
+
+A setting with no entry in the `s_meta` table in
+[`bw_settings.c`](../src/bw_settings.c) counts as supported everywhere, so any
+new setting that macOS cannot honour needs one.
+[SETTINGS.md](SETTINGS.md#settings-that-do-nothing-on-a-mac) lists the current
+ones.
 
 The panel uses the shared strict validator and atomic INI writer. It reports
 read, validation, apply, and save failures. It does not force a pause: no
@@ -59,9 +67,9 @@ pending motion. Sensitivity, Y inversion, linear/accelerated response,
 steering/aim stick, and hold/toggle capture are live settings.
 
 The game-specific input bridge consumes each relative delta once, clamps it to
-the signed Xbox stick range, and merges the larger-magnitude axis with existing
-keyboard/controller input. Mouse support requires the fingerprint-checked
-macOS input-hook build and `BW_MACOS_KEYBOARD_HOOK=1`.
+the signed Xbox stick range, and merges the larger-magnitude axis with keyboard
+input. Mouse support requires the fingerprint-checked macOS input-hook build and
+`BW_MACOS_KEYBOARD_HOOK=1`.
 
 The native cursor remains visible while uncaptured. True point-and-click menus
 are not implemented. Blood Wake's controller UI exposes no host hitboxes, and
@@ -72,12 +80,13 @@ as controller input, with directional navigation retained as fallback.
 
 ## Diagnostic automation
 
-The experimental synthetic-input build contains one strict built-in script,
-`remastered-boot-menu-to-gameplay-v1`. It drives Xbox-equivalent Start,
+The experimental synthetic-input build contains two strict built-in scripts,
+`remastered-boot-menu-to-gameplay-v1` and its two-player version
+`remastered-boot-menu-to-gameplay-2p-v1`. They drive Xbox-equivalent Start,
 D-pad Down, and A edges on guest polling epochs rather than wall time or OS
-keystrokes. It is available only through explicit Remastered diagnostic
-selection, rejects unknown names, and releases state on completion, focus
-loss, and shutdown. It does not make menu hitboxes or physical input proven.
+keystrokes. They are available only through explicit Remastered diagnostic
+selection, reject unknown names, and release state on completion, focus
+loss, and shutdown. They do not make menu hitboxes or physical input proven.
 
 The bounded diagnostic runner also owns a headless 48 kHz stereo audio audit
 mode. It keeps guest APU/DSP timing active when CoreAudio is unavailable,
@@ -148,19 +157,15 @@ emitted at or after presented frame 900.
 ### Highest-value performance continuation
 
 The representative result closes feasibility, not product-wide qualification.
-The ordered continuation is:
+Pipeline timing, offline shaders, private warm-up files with an asynchronous
+fallback, and presentation timing are done. The presentation evidence did not
+justify a `CAMetalDisplayLink` path. What remains, in order:
 
-1. instrument library compilation, function specialization, pipeline
-   creation, cache pressure, and cold maxima;
-2. move stable shaders offline and add a versioned, device-local,
-   trace-derived warm-up/archive path with asynchronous exact fallback;
-3. correlate flip, command, drawable, and presentation timestamps before
-   evaluating a gated `CAMetalDisplayLink` match-display path;
-4. qualify multiple missions, split-screen, heavy effects, long-duration
+1. qualify multiple missions, split-screen, heavy effects, long-duration
    behavior, and every available Apple Silicon class with direct efficiency
    evidence where approved; and
-5. activate the existing Metal `draw_vsh` opportunity or counter-guided GPU
-   work only for a measured broader-matrix miss.
+2. port `draw_vsh` to Metal, or start counter-guided GPU work, only for a
+   measured broader-matrix miss.
 
 Retail-derived pipeline traces and archives remain private. Lower scale,
 dynamic resolution, upscaling, frame generation, reduced quality, inexact
@@ -210,25 +215,22 @@ hybrid path proves the required contracts.
 
 [WATER_RENDERING.md](WATER_RENDERING.md) is now the authoritative map of the
 water path. It separates the title's simulation and ocean geometry from the
-three Retail material passes, traces the versioned lit-pass marker into Metal,
+three Retail material passes, traces the versioned pass markers into Metal,
 inventories verified and unavailable shader inputs, and defines the
 mechanics-preservation boundary.
 
 The research explains the current near-Retail result: the optional fragment
 entry applies a deliberately small RGB-only treatment to the marked lit/base
-pass, while the later cube-reflection and wake-foam passes remain Retail. It
-also identifies a parity gap: `OCEAN_REFLECT_SINGLE` is present in the shared
-fix registry but its implementation is currently DX11-only.
+pass, while the later cube-reflection and wake-foam passes remain Retail.
 
-The next safe water work is:
+The view and three-pass boundaries are confirmed in single-player gameplay, and
+the distant-water-line fix (`OCEAN_REFLECT_SINGLE`) is implemented on Metal. The
+next safe water work is:
 
-1. runtime-validate the newly explicit view and three-pass boundaries in
-   representative single-player and split-screen scenes;
+1. check the view and pass boundaries in split screen;
 2. replace separate-run comparisons with same-execution aligned A/B capture;
-3. port or explicitly report the distant-water-line fix as unsupported on
-   Metal;
-4. isolate pass 1 and pass 2 before tuning either shader; and
-5. keep scene color, sampled depth, refraction, absorption, shoreline foam,
+3. isolate pass 1 and pass 2 before tuning either shader; and
+4. keep scene color, sampled depth, refraction, absorption, shoreline foam,
    and replacement art out of scope until a new resource/material contract is
    designed and justified.
 
@@ -236,9 +238,9 @@ The marker/executor foundation now has typed water-view begin/end,
 lit/reflection/foam events, persistent pass runs, legacy-lit compatibility,
 pass/view propagation, and fail-closed coverage. Validated title wrappers
 bracket the complete view plus the reflection and foam submission functions,
-while the existing lit event inherits that view. The critical-path task is
-now representative freshly prepared runtime validation; source boundaries and
-synthetic scopes alone are not acceptance evidence.
+while the existing lit event inherits that view. A one-player Battle run
+recorded 186,893 scopes for each pass with zero rejection; see
+[VALIDATION.md](VALIDATION.md#representative-one-player-water-boundary).
 
 ## Upstream parity
 

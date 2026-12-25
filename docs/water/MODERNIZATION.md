@@ -1,6 +1,6 @@
 # Modern water implementation plan
 
-Updated 2026-11-05.
+Updated 2026-12-24.
 
 This plan describes how to move Blood Wake's Apple Silicon water from the
 current experimental pass-1 color treatment toward a modern ocean that can
@@ -18,14 +18,15 @@ complete per-view ocean render plus every lit, reflection, and foam submission
 group. A bounded one-player Battle run recorded 186,893 scopes for each pass,
 2,915 balanced view-0 pairs, zero marker rejection, and clean fingerprints.
 Metal now implements the private-depth distant-water-line fix without writing
-authoritative scene depth; focused lifecycle, fallback, sanitizer, and full
-333-test Metal coverage pass.
+authoritative scene depth; focused lifecycle, fallback and sanitizer cases and
+the full Metal suite pass.
 
 The later Black Flag-style resource, shader, optical-volume, SSR, foam, and
 geometry phases remain preserved in this plan but are paused while the
-highest-value Native 4x/60 continuation removes cold pipeline stalls,
-qualifies presentation pacing and broader workloads/devices, and establishes
-the accepted headroom available to each visual phase.
+Native 4x/60 work qualifies broader workloads and devices and establishes the
+headroom available to each visual phase. Its pipeline warm-up and presentation
+pacing tasks have finished; see
+[the performance tracker](../performance/ROADMAP.md).
 
 The plan is grounded in:
 
@@ -106,18 +107,20 @@ around it.
 - Metal already supports private scaled color/depth targets, render-to-texture
   ordering, the Retail combiner path, anisotropy, cube sampling, and direct
   presentation.
-- The versioned in-stream ocean marker is a proven model for carrying semantic
-  identity through the executor without guessing from shader patterns.
+- Versioned in-stream markers identify each water view and all three passes, so
+  the executor never guesses from shader patterns.
 - The Metal color surfaces are already created with render-target and
   shader-read usage, although there is no safe scene-color snapshot contract
   yet.
 
 ### What blocks a modern result today
 
+Explicit identity for all three passes and for each water view used to be on
+this list. Both now exist and are confirmed in single-player gameplay. Still
+missing:
+
 | Missing capability | Why it matters |
 | --- | --- |
-| Explicit pass-2 and pass-3 identity | The backend cannot safely replace reflection or foam by recognizing a coincidental stage pattern. |
-| Water-view begin/end identity | Resource capture and all-or-Retail fallback need a bounded per-view transaction, including split-screen. |
 | World/eye-space position | Needed for stable detail, depth reconstruction, lighting, screen-space reflection, and fog consistency. |
 | Stable geometric normal contract | The current pass-through value is useful but not a general world-space shading basis. |
 | Camera and projection data | Needed to reconstruct positions and linear water thickness from depth. |

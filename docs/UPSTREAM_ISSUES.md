@@ -52,7 +52,7 @@ counts and clears the batch without receiving a success or failure result.
 An unsupported operation or GPU error therefore cannot be propagated through
 this interface. The local Metal backend records a sticky error; its synthetic
 tests check it, and the experimental native host monitors it and terminates on
-failure. In-game rendering is not yet verified.
+failure. In-game rendering has since been confirmed by hands-on play.
 
 A versioned error-reporting interface could let a host stop or report a
 failed frame. A per-draw CPU fallback would additionally need a defined
@@ -173,8 +173,9 @@ needed.
 ### Host and renderer
 
 The original game entry point, window host and D3D11 renderer use Windows
-APIs. This fork now builds an experimental macOS host, Metal backend and
-portable APU/DSP integration; synthetic tests exercise their components.
+APIs. This fork builds a native macOS host, Metal backend and portable APU/DSP
+integration. Synthetic tests exercise their components, and hands-on play has
+confirmed the menus and gameplay.
 The native host now dispatches APU MMIO on the original guest thread outside
 the signal handler and uses the existing SDL output backend. Guest USB remains
 disabled. A bounded retail boot exercised CoreAudio, title-driven APU/DSP
