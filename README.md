@@ -114,7 +114,8 @@ each time, [put them in the settings file](docs/SETTINGS.md#save-your-switches).
 | I J K L | Right stick |
 | Arrow keys | D-pad |
 | Z, X, C, V | A, B, X, Y |
-| Q, E | White, Black |
+| 1, 3 | Left and right triggers. The left one fires the guns. |
+| Q, E | White, Black. Black moves or hides the HUD. |
 | Enter, Backspace | Start, Back |
 | Shift, Ctrl | Left and right stick click |
 | F1 | Settings panel. The game keeps running while it is open. |
