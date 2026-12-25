@@ -3,6 +3,8 @@ import copy
 import hashlib
 import io
 import json
+from pathlib import Path
+import re
 import unittest
 from unittest import mock
 
@@ -16,7 +18,7 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
             "height": 1920,
             "sample_count": sample_count,
             "color_format": "bgra8unorm",
-            "depth_stencil_format": "depth24unorm_stencil8",
+            "depth_stencil_format": "depth32float_stencil8",
             "render_scale": 4,
         }
 
@@ -75,9 +77,9 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
 
     def test_valid_2x_4x_8x_costs_and_records(self):
         expected = {
-            2: (78_643_200, 117_964_800, 58_982_400),
-            4: (157_286_400, 196_608_000, 98_304_000),
-            8: (314_572_800, 353_894_400, 176_947_200),
+            2: (88_473_600, 132_710_400, 58_982_400),
+            4: (176_947_200, 221_184_000, 98_304_000),
+            8: (353_894_400, 398_131_200, 176_947_200),
         }
         for samples, (
             incremental,
@@ -96,6 +98,16 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
                 report = msaa.evaluate_record(self.complete_record(samples))
                 self.assertEqual(report["decision"]["verdict"], "go")
 
+    def test_formats_are_the_ones_the_metal_renderer_uses(self):
+        backend = (
+            Path(__file__).resolve().parents[1] / "src" / "gpu" / "bw_metal_backend.m"
+        ).read_text(encoding="utf-8")
+        used = {
+            name.lower()
+            for name in re.findall(r"MTLPixelFormat(Depth\w*Stencil8)", backend)
+        }
+        self.assertEqual(used, set(msaa.DEPTH_STENCIL_FORMATS))
+
     def test_resolution_sample_count_format_and_scale_are_strict(self):
         invalid = (
             ("width", 0),
@@ -111,9 +123,10 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
             ("sample_count", 16),
             ("sample_count", False),
             ("color_format", "rgba8unorm"),
-            ("color_format", "depth24unorm_stencil8"),
+            ("color_format", "depth32float_stencil8"),
             ("depth_stencil_format", "bgra8unorm"),
-            ("depth_stencil_format", "depth32float_stencil8"),
+            # Apple GPUs do not support this one, and the renderer never uses it.
+            ("depth_stencil_format", "depth24unorm_stencil8"),
             ("render_scale", 3),
         )
         for field, value in invalid:
@@ -266,11 +279,11 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
             "--color-format",
             "bgra8unorm",
             "--depth-stencil-format",
-            "depth24unorm_stencil8",
+            "depth32float_stencil8",
             "--render-scale",
             "4",
             "--max-attachment-bytes",
-            "196608000",
+            "221184000",
             "--max-gpu-time-regression-percent",
             "10",
             "--max-resolve-gpu-time-ms",
@@ -284,7 +297,7 @@ class MetalMsaaEvidenceTests(unittest.TestCase):
         template = json.loads(output.getvalue())
         self.assertEqual(template["schema"], msaa.SCHEMA)
         self.assertEqual(
-            template["estimated_costs"]["retained_attachment_bytes"], 196_608_000
+            template["estimated_costs"]["retained_attachment_bytes"], 221_184_000
         )
 
         output = io.StringIO()

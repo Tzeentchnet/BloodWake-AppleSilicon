@@ -18,7 +18,9 @@ MAX_RECORD_BYTES = 1024 * 1024
 SAMPLE_COUNTS = (2, 4, 8)
 RENDER_SCALES = (1, 2, 4)
 COLOR_FORMATS = {"bgra8unorm": 4}
-DEPTH_STENCIL_FORMATS = {"depth24unorm_stencil8": 4}
+# Bytes per sample. Depth32Float_Stencil8 is 4 bytes of depth and 1 of stencil;
+# Metal may pad that, so costs computed from it are lower bounds.
+DEPTH_STENCIL_FORMATS = {"depth32float_stencil8": 5}
 PERCENTILES = ("p50", "p95", "p99")
 CONTROL_FIELDS = (
     "device",

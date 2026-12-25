@@ -236,24 +236,26 @@ remain the Metal alternatives.
 
 `tools/metal_msaa_evidence.py` is a standalone decision harness. It does not
 create multisample resources, alter rendering, or make `BW_VFX_MSAA` supported.
-It accepts only a BGRA8 colour and `depth24unorm_stencil8` depth pair, 2x/4x/8x
-sample counts, 1x/2x/4x render-scale labels, and positive Metal texture
-dimensions no larger than 16384. **That depth format is not the one the
-renderer uses**, so the tool's memory figures are too low, and it must be
-updated to `Depth32Float_Stencil8` before any real evaluation. All
-retained-attachment, resolve-target, and minimum resolve-traffic calculations use checked unsigned 64-bit arithmetic.
+It accepts only the renderer's own formats, `bgra8unorm` colour and
+`depth32float_stencil8` depth, with 2x/4x/8x sample counts, 1x/2x/4x
+render-scale labels, and positive Metal texture dimensions no larger than
+16384. All retained-attachment, resolve-target, and minimum resolve-traffic
+calculations use checked unsigned 64-bit arithmetic.
+
+The computed costs are lower bounds: 4 bytes a sample for colour and 5 for
+depth and stencil, without the padding Metal adds. At 2560x1920 and 4x that is
+210.9 MiB, against the 214.7 MiB Metal reported in the table above.
 
 Fix the limits before collecting a run, then create a JSON record template.
-For example, this records a 4x cell whose attachment limit is exactly the
-187.5 MiB that the tool computes for its 24-bit depth format; it is not a
-project-wide approval policy:
+For example, this records a 4x cell with a limit of 225 MiB, a little above
+what Metal reported; it is not a project-wide approval policy:
 
 ```sh
 python3 tools/metal_msaa_evidence.py template \
   --width 2560 --height 1920 --sample-count 4 --render-scale 4 \
   --color-format bgra8unorm \
-  --depth-stencil-format depth24unorm_stencil8 \
-  --max-attachment-bytes 196608000 \
+  --depth-stencil-format depth32float_stencil8 \
+  --max-attachment-bytes 235929600 \
   --max-gpu-time-regression-percent 10 \
   --max-resolve-gpu-time-ms 1 \
   --min-measured-frames 600 \
