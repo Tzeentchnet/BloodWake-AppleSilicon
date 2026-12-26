@@ -18,7 +18,7 @@ The project-owned stable source is `src/gpu/bw_metal_shaders.metal`. The build
 produces default-math and safe-math `.metallib` variants when the selected
 Xcode toolchain provides the Metal compiler, then embeds them in the
 executable. Their source identity is SHA-256
-`3fda260b7e0584eeea7d6a6d55229854dd67b310a447f9c1b45e21f617a2dec7`.
+`91bb9a9f73a40a9e406822504d995361b07ee6d1602e759cbaf06eb37bc65f02`.
 Builds without those tools embed the identical source bytes and retain
 explicit runtime compilation; they do not create a success-shaped offline
 artifact.

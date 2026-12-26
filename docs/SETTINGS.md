@@ -141,10 +141,12 @@ All of these are Remastered settings.
 textures with smaller copies for distance (mipmaps) and smooth filtering. Menus
 and other plain textures are left alone.
 
-**Water rendering: Realistic** is an experiment. It adjusts the colour of the
-sea's base layer using the angle you see it from. Reflections and foam are
-unchanged. It currently looks almost the same as Retail and used 2-5% more GPU
-time (mean and median) in the measured scene. See
+**Water rendering: Realistic** is an experiment. It gives the sea finer
+ripples, sky reflections that grow towards the horizon, glints from the sun or
+moon, and foam that breaks up instead of fading. The waves, wakes and
+everything they do to your boat stay the same. It used 15% and 27% more GPU
+time (mean) than Retail in two runs of a night battle. If the game draws water
+in a way it does not know, it goes back to Retail and logs the reason. See
 [WATER_RENDERING.md](WATER_RENDERING.md).
 
 **Detail distance** is how far away boats and buildings keep their full detail.

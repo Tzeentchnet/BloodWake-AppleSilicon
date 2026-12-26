@@ -116,11 +116,8 @@ collected, so that observation is not attributed to thermal throttling.
 
 ## Optional realistic water
 
-The authoritative system and shader research is in
-[WATER_RENDERING.md](WATER_RENDERING.md). In particular, the current marker
-contract identifies lit/base, reflection, and foam passes, but the optional
-shader still covers only lit/base. The later Retail dot-product
-cube-reflection and wake-foam passes remain unchanged.
+The system, the inputs and the shaders are described in
+[WATER_RENDERING.md](WATER_RENDERING.md).
 
 `graphics.water_rendering` is a Remastered-only macOS Metal frame-boundary
 setting with `retail` and `realistic` choices. Retail is the default and keeps
@@ -128,26 +125,23 @@ the existing fragment entry and output path. `BW_METAL_WATER` strictly accepts
 the same two values; invalid input fails startup, and Realistic is rejected in
 Original.
 
-Realistic uses a distinct pipeline key and fragment entry. Selection requires
-the explicit in-stream ocean marker, a valid stage-0 water sample, and the
-validated passthrough normal/view basis. Every unmarked draw and every
-unsupported marked state uses Retail. Pipeline creation failure is reported,
-returns the active/requested setting to Retail, and retries the retail
-pipeline instead of dropping the draw.
+Realistic replaces the pixel shading of all three ocean passes: lit surface,
+sky reflection and foam. Each has its own pipeline key and fragment entry. The
+backend decides once per water view, and only takes a view whose marker,
+register combiners, texture stages and blending match the title's own ocean
+setup exactly. Every unmarked draw and every view that does not match uses
+Retail. If a pipeline cannot be created, or a later pass does not match, the
+backend reports it and returns the setting to Retail.
 
-The shader uses only existing game inputs. It decodes the interpolated water
-normal and view basis, computes a restrained Schlick-style Fresnel term,
-desaturates the stage-0 sample slightly as a roughness/reflection proxy, and
-blends it with the current fog-atmosphere color. The title's actual later cube
-reflection pass is not modified. The additional weight is bounded by the
-existing fog visibility and Retail alpha is preserved. There are no new
-textures, art, depth reads, refraction, depth absorption, foam, or shoreline
-effects.
+The shaders use only existing game inputs: the ripple map, the sky cube, the
+foam texture and wake mask, the light direction and colours, the boats' shadow
+and the haze. There are no new textures or art, depth reads, refraction,
+depth-based colour, caustics or shoreline effects.
 
 The Metal suite includes exact default-Retail output,
 marked-only enhancement, unmarked recovery, unsupported-state fallback,
-frame-boundary activation, edition gating, strict startup parsing, and the
-diagnostic benchmark state machine. It also covers typed lit, reflection, and
+frame-boundary activation, edition gating, strict startup parsing, the look of
+each pass, and the diagnostic benchmark state machine. It also covers typed lit, reflection, and
 foam propagation, persistent multi-draw and empty pass runs, water-view
 inheritance, legacy marker compatibility, and malformed or mismatched
 view/event/run rejection. Hook coverage separately verifies title-boundary
@@ -175,7 +169,27 @@ shader timer. Missing timestamps, command failures, state changes, sample
 overflow, incomplete runs, malformed summaries, or inconsistent deltas fail
 explicitly.
 
-A private four-boot run completed independent ABBA samples in two boots:
+Two runs of a night battle on an Apple M5 at 2552x1914, on 2026-12-26:
+
+| Run | Retail mean / median / p95 | Realistic mean / median / p95 | Mean / median / p95 delta |
+| --- | --- | --- | --- |
+| 1 | 16.395 / 17.619 / 20.725 ms | 18.913 / 19.197 / 25.384 ms | +15.4% / +9.0% / +22.5% |
+| 2 | 15.217 / 16.087 / 22.973 ms | 19.373 / 19.050 / 24.336 ms | +27.3% / +18.4% / +5.9% |
+
+The spread is wide because the battle moves on between the blocks and the GPU
+changes speed with load. Replaying the water passes of one recorded night frame
+removes both: at 2560x1920 their fastest time was 4.8 ms against 3.7-3.8 ms for
+Retail, about 1 ms more.
+
+No frame-rate comparison is recorded. Both settings held close to 60 FPS in
+this scene with an earlier and slightly heavier version of the shaders. When it
+was repeated the machine had slowed down, and Retail itself, also in the build
+from before this change, ran at 35-46 FPS.
+
+#### The first Realistic shader
+
+The shader that these replaced changed only the lit pass. A private four-boot
+run completed independent ABBA samples in two boots:
 
 | Sample | Retail mean / median / p95 | Realistic mean / median / p95 | Mean / median / p95 delta |
 | --- | --- | --- | --- |
@@ -186,12 +200,11 @@ Across the two completed samples, the Realistic delta ranges were
 +4.548%-+4.822% mean, +1.865%-+3.570% median, and +7.787%-+10.092% p95.
 No unsupported-pass fallback or Metal runtime error was observed. No
 automatic acceptance threshold is inferred from these measurements. Hands-on
-review found the current result almost identical to Retail. Separate bounded
-Retail and Realistic capture runs completed, but scene/camera phase drift
-prevents treating them as pixel-aligned A/B evidence. Representative
-same-execution visual coverage and any desired process/driver memory
-measurement remain open; the preset is therefore still experimental,
-default-off, and excluded from quality presets.
+review found that shader almost identical to Retail, which is why it was
+replaced.
+
+The current preset is still experimental, default-off, and excluded from
+quality presets until it has been judged in motion and in more scenes.
 
 ## Metal MSAA decision
 

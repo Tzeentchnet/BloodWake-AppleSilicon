@@ -1,6 +1,15 @@
 # Modern water implementation plan
 
-Updated 2026-12-24.
+Updated 2026-12-26.
+
+> **Since this plan was written:** the `realistic` setting has a new shader for
+> all three ocean passes. It covers much of Phase 3 without the private targets
+> described here: finer ripples, Fresnel, sky reflection, a sun or moon glint
+> and foam breakup. It cannot refract or colour by depth, which still needs
+> Phase 2. Where this plan says "current shader", it means the earlier one that
+> changed only the lit pass. See
+> [WATER_RENDERING.md](../WATER_RENDERING.md#4-what-the-optional-realistic-preset-does)
+> and [the task list](ROADMAP.md).
 
 This plan describes how to move Blood Wake's Apple Silicon water from the
 current experimental pass-1 color treatment toward a modern ocean that can
@@ -101,8 +110,10 @@ around it.
   quadtree-selected ocean tiles.
 - High-frame-rate interpolation and native ocean evaluation already preserve
   mechanics by operating only on render output and restoring simulation state.
-- Pass 1 supplies an encoded water normal and view basis.
-- Pass 2 supplies the title's sky cube through verified dot-reflection stages.
+- Pass 1 supplies the ripple normal map and the light and eye directions in
+  tangent space.
+- Pass 2 supplies the title's sky cube through verified dot-reflection stages,
+  with the tangent-to-world basis and the eye direction in world space.
 - Pass 3 supplies authored ocean-frame/wake-mask alpha.
 - Metal already supports private scaled color/depth targets, render-to-texture
   ordering, the Retail combiner path, anisotropy, cube sampling, and direct
@@ -115,16 +126,15 @@ around it.
 
 ### What blocks a modern result today
 
-Explicit identity for all three passes and for each water view used to be on
-this list. Both now exist and are confirmed in single-player gameplay. Still
-missing:
+Explicit identity for all three passes and for each water view, and the light's
+direction and colours, used to be on this list. They now exist and are confirmed
+in single-player gameplay. Still missing:
 
 | Missing capability | Why it matters |
 | --- | --- |
 | World/eye-space position | Needed for stable detail, depth reconstruction, lighting, screen-space reflection, and fog consistency. |
-| Stable geometric normal contract | The current pass-through value is useful but not a general world-space shading basis. |
+| Stable geometric normal contract | Only pass 2 carries a tangent-to-world basis. Passes 1 and 3 do not. |
 | Camera and projection data | Needed to reconstruct positions and linear water thickness from depth. |
-| Explicit sun/moon/light data | A guessed highlight will conflict with weather, night scenes, lightning, or mission lighting. |
 | Scene color before water | Needed for refraction and atomic modern composition; the active render target cannot be sampled while it is also being written. |
 | Shader-readable opaque depth | Needed for thickness, shoreline/intersection cues, depth-aware refraction, and screen-space reflection. |
 | Water-surface depth | The title does not write authoritative water depth, so opaque depth alone cannot give water thickness. |
@@ -602,8 +612,8 @@ Recommended settings:
 | Enhanced | Lower-risk pass-aware reflection cleanup using existing inputs. |
 | Modern | Complete semantic hybrid path with surface detail, volume, and enhanced foam. |
 
-Preserve `realistic` as a recognized compatibility value. Map it explicitly to
-the old experimental treatment or migrate it with a visible log/UI notice;
+Preserve `realistic` as a recognized compatibility value. It now selects the
+in-place surface. Keep it there or migrate it with a visible log/UI notice;
 do not silently change an existing saved value into the expensive Modern
 path.
 

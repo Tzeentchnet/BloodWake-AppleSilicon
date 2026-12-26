@@ -223,6 +223,7 @@ extern int bw_metal_test_write_surface_pixel(uint32_t x, uint32_t y, uint32_t ar
 extern unsigned bw_metal_test_sampler_anisotropy(int min_linear, unsigned mip_mode);
 extern void bw_metal_test_apply_pending_render_settings(void);
 extern unsigned bw_metal_test_active_water_preset(void);
+extern void bw_metal_test_fail_water_pipeline(unsigned pass);
 extern void bw_metal_test_realistic_water_counts(uint64_t *enhanced, uint64_t *fallback);
 extern void bw_metal_test_water_reflect_counts(uint64_t *copies, uint64_t *primes,
                                                uint64_t *filtered);
@@ -1181,7 +1182,7 @@ static void pipeline_diagnostic_library_selection_test(void)
     CHECK(snapshot.enabled);
     CHECK(!strcmp(
         bw_metal_test_shader_source_sha256(),
-        "3fda260b7e0584eeea7d6a6d55229854dd67b310a447f9c1b45e21f617a2dec7"));
+        "91bb9a9f73a40a9e406822504d995361b07ee6d1602e759cbaf06eb37bc65f02"));
     if (snapshot.library_artifact_available) {
         CHECK(snapshot.library_artifact_loaded);
         CHECK(snapshot.library_load_attempts == 1);
@@ -3132,6 +3133,7 @@ static void extended_basic_test(void)
 
 static uint8_t s_ocean_marker_seen[40];
 static BwXWaterDraw s_water_draw_seen[40];
+static BwXWaterConstants s_water_constants_seen[40];
 static unsigned s_ocean_marker_seen_count;
 
 static void ocean_marker_probe_draw(const Nv2aSurface *surface, const BwXBatch *batch)
@@ -3140,6 +3142,7 @@ static void ocean_marker_probe_draw(const Nv2aSurface *surface, const BwXBatch *
     if (batch && s_ocean_marker_seen_count < sizeof s_ocean_marker_seen) {
         s_ocean_marker_seen[s_ocean_marker_seen_count] = batch->draw_marker;
         s_water_draw_seen[s_ocean_marker_seen_count] = batch->water;
+        s_water_constants_seen[s_ocean_marker_seen_count] = batch->water_constants;
         s_ocean_marker_seen_count++;
     }
 }
@@ -3318,6 +3321,11 @@ static void ocean_marker_batches_test(void)
 
     setup_combiner(&rc);
     triangle(0xFFFFFFFFu);
+    for (unsigned slot = 147; slot <= 189; slot += 42) {
+        method(0x1EA4, slot);
+        for (unsigned i = 0; i < 4; i++)
+            method_float(0x0B80 + i * 4u, (float)slot + 0.25f * i);
+    }
     bw_backend_ext_register(&probe);
 
     draw(3);
@@ -3454,6 +3462,16 @@ static void ocean_marker_batches_test(void)
     check_ocean_marker_counts(repeated + 40, 12, 16);
 
     CHECK(s_ocean_marker_seen_count == 29);
+    for (unsigned i = 0; i < s_ocean_marker_seen_count; i++) {
+        static const BwXWaterConstants none;
+        const BwXWaterConstants *c = &s_water_constants_seen[i];
+        if (s_water_draw_seen[i].pass == BW_X_WATER_PASS_NONE)
+            CHECK(!memcmp(c, &none, sizeof none));
+        else
+            for (unsigned j = 0; j < 4; j++)
+                CHECK(c->light[j] == 147.0f + 0.25f * j &&
+                      c->ripple[j] == 189.0f + 0.25f * j);
+    }
     CHECK(s_ocean_marker_seen[0] == BW_X_DRAW_MARKER_NONE);
     CHECK(s_ocean_marker_seen[1] == BW_X_DRAW_MARKER_OCEAN);
     CHECK(s_ocean_marker_seen[2] == BW_X_DRAW_MARKER_NONE);
@@ -4293,90 +4311,446 @@ static void extended_dot_reflection_test(void)
     check_pixel_near(0xFFFF00FFu, 1, "retail specular dot state", 0);
 }
 
-static void setup_realistic_water_scene(void)
+/* One tile of each ocean pass as the title sets it up (the register words are
+ * its own), with synthetic textures: a flat ripple map, white foam and an
+ * all-green sky. */
+typedef struct {
+    Nv2aRenderState state;
+    Nv2aCombiner rc;
+    BwXVertex vertices[3];
+    BwXBatch batch;
+} WaterTile;
+
+static void water_combiner(Nv2aCombiner *rc, unsigned pass)
 {
-    Nv2aCombiner rc = synthetic_combiner();
-    rc.stage_program = 1u | (4u << 5) | (4u << 10) | (4u << 15);
-    rc.final0 = RC_WORD(0, 0, 0, 8);
-    rc.final1 = RC_WORD(0, 0, 0x18, 0x80);
-
-    setup_dxt1_texture_stage(0, TEX_AT, 0xF800u, 0, 0);
-    setup_combiner(&rc);
-    triangle(0xFFFFFFFFu);
-
-    const float coordinates[3][4] = {
-        {0.5f, 1.0f, 0.5f, 1.0f},
-        {0.35f, 0.70f, 0.80f, 1.0f},
-        {0.0f, 0.0f, 0.0f, 0.0f},
+    static const uint32_t lit[6][4] = {
+        {0x44480000u, 0, 0x820C0u, 0}, {0x48CC206Au, 0x58DC307Au, 0x10D00u, 0x10D00u},
+        {0xCD490000u, 0, 0x820D0u, 0}, {0x0D0D0000u, 0x1D1D1010u, 0xD0u, 0xD0u},
+        {0x0D0D0000u, 0x1D1D1010u, 0xD0u, 0xD0u}, {0xC10CC20Du, 0, 0xC00u, 0},
     };
-    for (unsigned stage = 1; stage < 4; stage++) {
-        uint32_t address = UV_AT + stage * 0x100u;
-        method(0x1744 + stage * 4u, address);
-        method(0x1784 + stage * 4u, 2 | (4 << 4) | (16 << 8));
-        for (unsigned vertex_index = 0; vertex_index < 3; vertex_index++)
-            for (unsigned component = 0; component < 4; component++)
-                put_float(address + vertex_index * 16u + component * 4u,
-                          coordinates[stage - 1u][component]);
+    memset(rc, 0, sizeof *rc);
+    rc->control = pass == BW_X_WATER_PASS_LIT ? 0x11106u : 0x11101u;
+    rc->final0 = pass == BW_X_WATER_PASS_LIT ? 0xF01u : 0x130E0300u;
+    rc->final1 = pass == BW_X_WATER_PASS_LIT ? 0x0C1B1580u : 0x1C80u;
+    if (pass == BW_X_WATER_PASS_LIT) {
+        rc->stage_program = 0x21081u;
+        for (unsigned i = 0; i < 6; i++) {
+            rc->color_icw[i] = lit[i][0];
+            rc->alpha_icw[i] = lit[i][1];
+            rc->color_ocw[i] = lit[i][2];
+            rc->alpha_ocw[i] = lit[i][3];
+        }
+        rc->final_c0 = 0x40203040u;                 /* ambient */
+        rc->factor0[5] = 0xFF405060u;               /* diffuse */
+        rc->factor1[5] = 0xFFFFFFFFu;               /* the sun */
+    } else if (pass == BW_X_WATER_PASS_REFLECTION) {
+        rc->stage_program = 0x62E21u;
+        rc->color_icw[0] = 0xCBD40000u;
+        rc->alpha_icw[0] = 0xD4301010u;
+        rc->color_ocw[0] = rc->alpha_ocw[0] = 0xC0u;
+    } else {
+        rc->stage_program = 0x21u;
+        rc->color_icw[0] = rc->alpha_icw[0] = 0xC8C4D9D4u;
+        rc->color_ocw[0] = rc->alpha_ocw[0] = 0xC00u;
     }
+}
+
+static void water_textures(unsigned pass)
+{
+    static const uint16_t sky[6] = {
+        0x07E0u, 0x07E0u, 0x07E0u, 0x07E0u, 0x07E0u, 0x07E0u
+    };
+    setup_swizzled_texture_stage(pass == BW_X_WATER_PASS_FOAM, TEX_AT, 0x06u, 4, 4, 1, 1);
+    for (unsigned i = 0; i < 16; i++)
+        put32(TEX_AT + i * 4u, 0xFF8080FFu);
+    if (pass == BW_X_WATER_PASS_FOAM)
+        setup_dxt1_texture_stage(0, TEX_AT + 0x400u, 0xFFFFu, 0, 0);
+    for (unsigned stage = 2; pass == BW_X_WATER_PASS_REFLECTION && stage < 4; stage++)
+        setup_dxt1_cube_texture_stage(stage, TEX_AT + 0x1000u, sky);
+}
+
+static void water_tile(WaterTile *tile, unsigned pass, unsigned view)
+{
+    static const float xy[3][2] = {{2, 2}, {14, 2}, {2, 10}};
+    static const float lit[4][4] = {
+        {0.5f, 0.5f, 0, 1}, {0.5f, 0.5f, 1, 1}, {0.25f, 0.25f, 0.5f, 1}, {0, 0, 0, 1},
+    };
+    static const float reflection[4][4] = {     /* tangent to world, eye overhead */
+        {0.5f, 0.5f, 0, 1}, {1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 1},
+    };
+    static const float foam[4][4] = {
+        {0.5f, 0.5f, 0, 1}, {0.5f, 0.5f, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1},
+    };
+    const uint32_t filter = (2u << 24) | (6u << 16);
+    const float (*tc)[4] = pass == BW_X_WATER_PASS_LIT ? lit
+                         : pass == BW_X_WATER_PASS_REFLECTION ? reflection : foam;
+    memset(tile, 0, sizeof *tile);
+    tile->state = (Nv2aRenderState){
+        .blend_enable = 1, .blend_src = 0x302u, .blend_dst = 0x303u,
+        .blend_eq = 0x8006u, .alpha_test_enable = 1, .alpha_func = 0x206u,
+        .alpha_ref = 4, .color_mask = 0x01010101u, .depth_max = 1.0f,
+    };
+    water_combiner(&tile->rc, pass);
+    BwXBatch *b = &tile->batch;
+    *b = (BwXBatch){
+        .vertices = tile->vertices, .count = 3, .state = &tile->state, .rc = &tile->rc,
+        .fogc = {0.96f, 0.98f, 0.98f, 0}, .draw_marker = BW_X_DRAW_MARKER_OCEAN,
+        .dot_rgbmapping = pass == BW_X_WATER_PASS_REFLECTION ? 0x111u : 0,
+        .water = {.version = BW_X_WATER_SEMANTIC_VERSION, .pass = (uint8_t)pass,
+                  .view = (uint8_t)view},
+        .water_constants = {.light = {0.6f, 0, 0.8f, 0},
+                            .ripple = {0.109375f, 0.25f, 1.5f, 0.109375f}},
+    };
+    unsigned ripple_stage = pass == BW_X_WATER_PASS_FOAM ? 1u : 0u;
+    b->tex[ripple_stage] = (Nv2aTexture){
+        .offset = TEX_AT, .width = 4, .height = 4, .color = 0x06u,
+        .addr_u = 3, .addr_v = 3, .levels = 1, .filter = filter,
+    };
+    b->tex_valid[ripple_stage] = b->tex_normalized[ripple_stage] = 1;
+    if (pass == BW_X_WATER_PASS_FOAM) {
+        b->tex[0] = b->tex[1];
+        b->tex[0].offset = TEX_AT + 0x400u;
+        b->tex[0].color = 0x0Cu;
+        b->tex_valid[0] = b->tex_normalized[0] = 1;
+    }
+    for (unsigned stage = 2; pass == BW_X_WATER_PASS_REFLECTION && stage < 4; stage++) {
+        b->tex[stage] = (Nv2aTexture){
+            .offset = TEX_AT + 0x1000u, .width = 4, .height = 4, .color = 0x0Cu,
+            .addr_u = 3, .addr_v = 3, .levels = 1, .filter = filter,
+        };
+        b->tex_valid[stage] = b->tex_normalized[stage] = b->tex_cube[stage] = 1;
+    }
+    for (unsigned i = 0; i < 3; i++) {
+        BwXVertex *v = &tile->vertices[i];
+        v->x = xy[i][0];
+        v->y = xy[i][1];
+        v->z = 0.5f;
+        v->rhw = v->fog = v->pad[0] = 1.0f;
+        /* the light straight up for the lit pass, thin cover for the foam */
+        v->d0[0] = v->d0[1] = pass == BW_X_WATER_PASS_LIT ? 0.5f : 0.1f;
+        v->d0[2] = pass == BW_X_WATER_PASS_LIT ? 1.0f : 0.1f;
+        v->d0[3] = pass == BW_X_WATER_PASS_FOAM ? 0.1f : 0.5f;
+        v->d1[3] = 1.0f;
+        memcpy(v->tc, tc, sizeof v->tc);
+    }
+}
+
+static void water_tile_all(WaterTile *tile, float *component, float value)
+{
+    ptrdiff_t at = component - (float *)&tile->vertices[0];
+    for (unsigned i = 0; i < 3; i++)
+        ((float *)&tile->vertices[i])[at] = value;
+}
+
+static void water_tile_draw(const WaterTile *tile)
+{
+    static const Nv2aSurface surface = {COLOR_AT, WIDTH, HEIGHT, PITCH, 4, 1, 1};
+    water_textures(tile->rc.stage_program == 0x21081u ? BW_X_WATER_PASS_LIT
+                   : tile->rc.stage_program == 0x62E21u ? BW_X_WATER_PASS_REFLECTION
+                                                        : BW_X_WATER_PASS_FOAM);
+    bw_metal_test_draw_extended(&surface, &tile->batch);
+}
+
+/* Draws a view's three passes and returns a covered pixel. */
+static uint32_t water_view(uint32_t background, unsigned view, int marked,
+                           void (*edit)(WaterTile *tile, unsigned pass))
+{
+    clear(background);
+    for (unsigned pass = BW_X_WATER_PASS_LIT; pass <= BW_X_WATER_PASS_FOAM; pass++) {
+        WaterTile tile;
+        water_tile(&tile, pass, view);
+        if (edit)
+            edit(&tile, pass);
+        if (!marked) {
+            memset(&tile.batch.water, 0, sizeof tile.batch.water);
+            tile.batch.draw_marker = BW_X_DRAW_MARKER_NONE;
+        }
+        water_tile_draw(&tile);
+    }
+    flip();
+    expect_no_error();
+    return pixel(4, 3);
+}
+
+/* The lit tile that opens a view, kept clear of the pixel the tests look at. */
+static void water_opening_tile(WaterTile *tile, unsigned view)
+{
+    water_tile(tile, BW_X_WATER_PASS_LIT, view);
+    for (unsigned i = 0; i < 3; i++) {
+        tile->vertices[i].x = 12.0f + tile->vertices[i].x * 0.125f;
+        tile->vertices[i].y = 6.0f + tile->vertices[i].y * 0.125f;
+    }
+}
+
+/* Draws one pass on its own over a background, in a view that is open. */
+static uint32_t water_pass(uint32_t background, WaterTile *tile)
+{
+    if (tile->batch.water.pass != BW_X_WATER_PASS_LIT) {
+        WaterTile first;
+        water_opening_tile(&first, tile->batch.water.view);
+        memcpy(first.batch.water_constants.light, tile->batch.water_constants.light,
+               sizeof first.batch.water_constants.light);
+        clear(background);
+        water_tile_draw(&first);
+    } else {
+        clear(background);
+    }
+    water_tile_draw(tile);
+    flip();
+    expect_no_error();
+    return pixel(4, 3);
+}
+
+static unsigned channel(uint32_t color, unsigned shift) { return (color >> shift) & 0xFFu; }
+
+static void check_water_counts(uint64_t enhanced, uint64_t fallback)
+{
+    uint64_t actual_enhanced = 0, actual_fallback = 0;
+    bw_metal_test_realistic_water_counts(&actual_enhanced, &actual_fallback);
+    if (actual_enhanced != enhanced || actual_fallback != fallback)
+        fprintf(stderr, "water counts %llu/%llu, expected %llu/%llu\n",
+                (unsigned long long)actual_enhanced, (unsigned long long)actual_fallback,
+                (unsigned long long)enhanced, (unsigned long long)fallback);
+    CHECK(actual_enhanced == enhanced && actual_fallback == fallback);
 }
 
 static void realistic_water_test(void)
 {
-    uint64_t enhanced = 0, fallback = 0;
-    uint32_t retail, realistic, after;
-    setup_realistic_water_scene();
+    const uint32_t dark = 0xFF102030u, light = 0xFFE0D0C0u, black = 0xFF000000u;
+    WaterTile tile;
+    uint32_t retail = water_view(dark, 0, 0, NULL), a, b;
+    check_water_counts(0, 0);
+    a = water_view(dark, 0, 1, NULL);
+    CHECK(!color_near(a, retail, 8));
+    check_water_counts(3, 0);
+    CHECK(water_view(dark, 0, 0, NULL) == retail);
+    check_water_counts(3, 0);
 
-    clear(0xFF102030u);
-    draw(3);
-    flip();
-    expect_no_error();
-    retail = pixel(4, 3);
-    CHECK(color_near(retail, 0xFFFF0000u, 1));
+    /* The lit pass is solid where the title's is. */
+    water_tile(&tile, BW_X_WATER_PASS_LIT, 0);
+    a = water_pass(dark, &tile);
+    CHECK(water_pass(light, &tile) == a);
+    /* A boat's shadow darkens it, and so does losing the highlight. */
+    water_tile(&tile, BW_X_WATER_PASS_LIT, 0);
+    water_tile_all(&tile, &tile.vertices[0].tc[3][3], 0.0f);
+    b = water_pass(dark, &tile);
+    CHECK(channel(b, 8) + 8u < channel(a, 8));
+    water_tile(&tile, BW_X_WATER_PASS_LIT, 0);
+    water_tile_all(&tile, &tile.vertices[0].tc[1][0], 1.0f);     /* eye at the horizon */
+    water_tile_all(&tile, &tile.vertices[0].tc[1][2], 0.5f);
+    b = water_pass(dark, &tile);
+    CHECK(channel(b, 8) + 4u < channel(a, 8));
 
-    clear(0xFF102030u);
-    method(0x0100, BW_DRAW_MARKER_OCEAN_DRAW);
-    draw(3);
-    flip();
-    expect_no_error();
-    realistic = pixel(4, 3);
-    check_pixel_near(0xFFFC0000u, 1, "realistic marked water", 0);
-    CHECK(realistic != retail);
+    /* The sky shows little from overhead and strongly towards the horizon. */
+    water_tile(&tile, BW_X_WATER_PASS_REFLECTION, 0);
+    a = water_pass(black, &tile);
+    CHECK(channel(a, 8) >= 2u && channel(a, 8) <= 12u);
+    water_tile_all(&tile, &tile.vertices[0].tc[1][3], 0.995f);
+    water_tile_all(&tile, &tile.vertices[0].tc[3][3], 0.0999f);
+    a = water_pass(black, &tile);
+    CHECK(channel(a, 8) >= 124u && channel(a, 8) <= 144u);
+    CHECK(channel(a, 16) <= 4u && channel(a, 0) <= 4u);
 
-    clear(0xFF102030u);
-    draw(3);
-    flip();
-    expect_no_error();
-    after = pixel(4, 3);
-    CHECK(after == retail);
-    bw_metal_test_realistic_water_counts(&enhanced, &fallback);
-    CHECK(enhanced == 1 && fallback == 0);
+    /* The sun glints where the surface mirrors it to the eye, and only there. */
+    water_tile(&tile, BW_X_WATER_PASS_REFLECTION, 0);
+    water_tile_all(&tile, &tile.vertices[0].tc[1][3], 0.6f);
+    water_tile_all(&tile, &tile.vertices[0].tc[3][3], 0.8f);
+    a = water_pass(black, &tile);
+    CHECK(channel(a, 16) <= 4u);
+    tile.batch.water_constants.light[0] = -0.6f;
+    a = water_pass(black, &tile);
+    CHECK(channel(a, 16) >= 200u && channel(a, 0) >= 200u);
+
+    /* Foam follows the title's weights: none leaves the water alone. */
+    water_tile(&tile, BW_X_WATER_PASS_FOAM, 0);
+    for (unsigned i = 0; i < 4; i++)
+        water_tile_all(&tile, &tile.vertices[0].d0[i], 1.0f);
+    a = water_pass(black, &tile);
+    CHECK(channel(a, 16) >= 160u && channel(a, 8) >= 160u && channel(a, 0) >= 160u);
+    for (unsigned i = 0; i < 4; i++)
+        water_tile_all(&tile, &tile.vertices[0].d0[i], 0.0f);
+    CHECK(water_pass(dark, &tile) == dark);
+    /* The wake (d0.a) and the shore (d0.rgb) each make foam alone. */
+    water_tile_all(&tile, &tile.vertices[0].d0[3], 1.0f);
+    CHECK(channel(water_pass(black, &tile), 8) >= 160u);
+    water_tile_all(&tile, &tile.vertices[0].d0[3], 0.0f);
+    for (unsigned i = 0; i < 3; i++)
+        water_tile_all(&tile, &tile.vertices[0].d0[i], 1.0f);
+    CHECK(channel(water_pass(black, &tile), 8) >= 160u);
+
+    /* Every pass fades into the haze; here it hides them completely. */
+    for (unsigned pass = BW_X_WATER_PASS_LIT; pass <= BW_X_WATER_PASS_FOAM; pass++) {
+        water_tile(&tile, pass, 0);
+        for (unsigned i = 0; pass == BW_X_WATER_PASS_FOAM && i < 4; i++)
+            water_tile_all(&tile, &tile.vertices[0].d0[i], 1.0f);
+        water_tile_all(&tile, &tile.vertices[0].pad[0], 0.0f);
+        CHECK(color_near(water_pass(0xFFF5FAFAu, &tile) | 0xFF000000u, 0xFFF5FAFAu, 2));
+    }
 }
 
+/* How much of what lies under a pass shows through it, out of 100. */
+static unsigned water_shows_through(WaterTile *tile)
+{
+    uint32_t dark = water_pass(0xFF000000u, tile), light = water_pass(0xFFFFFFFFu, tile);
+    return ((channel(light, 8) - channel(dark, 8)) * 100u + 127u) / 255u;
+}
+
+/* The seabed and hulls below the surface show as they do in the title. Looking
+ * down its lit pass lets 75% through and its reflection 65% of that. By day the
+ * Realistic reflection covers next to nothing there, so the lit pass takes both;
+ * at night the reflection keeps the title's cover, and dims the sky by it. */
+static void realistic_water_cover_test(void)
+{
+    unsigned through[2][2];
+    WaterTile tile;
+    for (unsigned night = 0; night < 2; night++)
+        for (unsigned pass = BW_X_WATER_PASS_LIT; pass <= BW_X_WATER_PASS_REFLECTION; pass++) {
+            water_tile(&tile, pass, 0);
+            water_tile_all(&tile, &tile.vertices[0].d1[3], 0.25f);
+            if (night)
+                memset(tile.batch.fogc, 0, sizeof tile.batch.fogc);
+            through[night][pass - BW_X_WATER_PASS_LIT] = water_shows_through(&tile);
+        }
+    CHECK(through[0][0] >= 48u && through[0][0] <= 50u);
+    CHECK(through[0][1] >= 96u);
+    CHECK(through[1][0] >= 74u && through[1][0] <= 76u);
+    CHECK(through[1][1] >= 64u && through[1][1] <= 66u);
+    uint32_t sky = water_pass(0xFF000000u, &tile);      /* 0.35 * 0.35 of full green */
+    CHECK(channel(sky, 8) >= 29u && channel(sky, 8) <= 33u);
+}
+
+static unsigned s_water_edit;
+
+static void water_edit(WaterTile *tile, unsigned pass)
+{
+    switch (s_water_edit) {
+    case 0: tile->rc.final1 ^= 0x20u << 8; break;
+    case 1: tile->rc.color_ocw[0] = 0x20C0u; break;
+    case 2: tile->state.alpha_ref = 5; break;
+    case 3: tile->batch.water.view = BW_X_WATER_VIEW_UNKNOWN; break;
+    case 4: tile->batch.water.version = BW_X_WATER_SEMANTIC_VERSION + 1u; break;
+    case 5: memset(&tile->batch.water, 0, sizeof tile->batch.water); break;
+    case 6: memset(tile->batch.water_constants.light, 0, sizeof(float[4])); break;
+    case 7: tile->batch.water_constants.ripple[0] = 0; break;
+    case 8: tile->batch.water_constants.ripple[1] = NAN; break;
+    case 9: tile->batch.water_constants.light[0] = NAN; break;
+    case 10: tile->batch.other_stage_input = 1; break;
+    case 11: tile->batch.dot_rgbmapping ^= 0x222u; break;
+    case 12: tile->batch.tex_valid[0] = 0; break;
+    default: tile->state.blend_dst = 1; break;
+    }
+    (void)pass;
+}
+
+/* Whatever the shaders cannot be sure of keeps the whole view on Retail. */
 static void realistic_water_fallback_test(void)
 {
-    Nv2aCombiner rc = synthetic_combiner();
-    const uint32_t source = 0x8064C832u;
-    uint64_t enhanced = 0, fallback = 0;
-    uint32_t retail, marked;
+    const uint32_t background = 0xFF102030u;
+    uint64_t fallback = 0;
+    for (s_water_edit = 0; s_water_edit <= 13; s_water_edit++) {
+        uint32_t retail = water_view(background, 0, 0, water_edit);
+        uint32_t marked = water_view(background, 0, 1, water_edit);
+        if (marked != retail)
+            fprintf(stderr, "fallback case %u: %08X, retail %08X\n",
+                    s_water_edit, marked, retail);
+        CHECK(marked == retail);
+        /* a version it does not know is not water at all; a draw with the bare
+         * marker counts each time, as it names no pass */
+        fallback += s_water_edit == 4 ? 0 : s_water_edit == 5 ? 3 : 1;
+        check_water_counts(0, fallback);
+        CHECK(bw_metal_backend_water_preset() == BW_METAL_WATER_REALISTIC);
+    }
+    CHECK(water_view(background, 0, 1, NULL) != water_view(background, 0, 0, NULL));
+    check_water_counts(3, fallback);
+}
 
-    setup_dxt1_texture(0xF800u, 0x001Fu, 0);
-    setup_combiner(&rc);
-    triangle(source);
-    clear(0xFF102030u);
-    draw(3);
+static void water_edit_foam(WaterTile *tile, unsigned pass)
+{
+    if (pass == BW_X_WATER_PASS_FOAM)
+        tile->rc.final1 ^= 0x20u << 8;
+}
+
+/* Draws one tile without a marker, for what Retail makes of it. */
+static void water_tile_draw_retail(WaterTile *tile)
+{
+    memset(&tile->batch.water, 0, sizeof tile->batch.water);
+    tile->batch.draw_marker = BW_X_DRAW_MARKER_NONE;
+    water_tile_draw(tile);
+}
+
+/* The choice is made once for each view, and never left half made. */
+static void realistic_water_views_test(void)
+{
+    const uint32_t background = 0xFF102030u;
+    WaterTile tile;
+    uint32_t retail = water_view(background, 0, 0, NULL);
+    uint32_t realistic = water_view(background, 0, 1, NULL);
+    CHECK(realistic != retail);
+
+    /* Split screen: a view that cannot take it does not cost the other one. */
+    for (unsigned frame = 0; frame < 2; frame++) {
+        CHECK(water_view(background, 0, 1, NULL) == realistic);
+        s_water_edit = 6;
+        CHECK(water_view(background, 1, 1, water_edit) == retail);
+    }
+    check_water_counts(9, 2);
+    CHECK(bw_metal_test_active_water_preset() == BW_METAL_WATER_REALISTIC);
+
+    /* The first lit tile speaks for the rest of its view. */
+    clear(background);
+    water_tile(&tile, BW_X_WATER_PASS_LIT, 0);
+    water_tile_draw(&tile);
+    memset(&tile.batch.water_constants, 0, sizeof tile.batch.water_constants);
+    water_tile_draw(&tile);
     flip();
     expect_no_error();
-    retail = pixel(4, 3);
+    check_water_counts(11, 2);
 
-    clear(0xFF102030u);
-    method(0x0100, BW_DRAW_MARKER_OCEAN_DRAW);
-    draw(3);
-    flip();
-    expect_no_error();
-    marked = pixel(4, 3);
-    CHECK(marked == retail);
-    bw_metal_test_realistic_water_counts(&enhanced, &fallback);
-    CHECK(enhanced == 0 && fallback == 1);
+    /* A later pass that turns out different: that draw and all after it are Retail. */
+    (void)water_view(background, 0, 1, water_edit_foam);
+    check_water_counts(13, 3);
+    CHECK(bw_metal_backend_water_preset() == BW_METAL_WATER_RETAIL);
+    CHECK(water_view(background, 0, 1, NULL) == retail);
+    check_water_counts(13, 3);
+}
+
+/* One view's choice is not lent to another that never opened with a lit tile. */
+static void realistic_water_stray_test(void)
+{
+    const uint32_t background = 0xFF102030u;
+    WaterTile tile;
+    uint32_t expected = 0;
+    for (int marked = 0; marked <= 1; marked++) {
+        clear(background);
+        water_opening_tile(&tile, 0);
+        water_tile_draw(&tile);
+        water_tile(&tile, BW_X_WATER_PASS_REFLECTION, 1);
+        water_tile_all(&tile, &tile.vertices[0].tc[1][3], 0.995f);
+        water_tile_all(&tile, &tile.vertices[0].tc[3][3], 0.0999f);
+        if (marked)
+            water_tile_draw(&tile);
+        else
+            water_tile_draw_retail(&tile);
+        flip();
+        expect_no_error();
+        if (!marked)
+            expected = pixel(4, 3);
+    }
+    CHECK(pixel(4, 3) == expected);
+    check_water_counts(2, 1);
+    CHECK(bw_metal_backend_water_preset() == BW_METAL_WATER_RETAIL);
+}
+
+/* Any one of the three pipelines missing keeps all three passes on Retail. */
+static void realistic_water_pipeline_test(unsigned pass)
+{
+    const uint32_t background = 0xFF102030u;
+    uint32_t retail = water_view(background, 0, 0, NULL);
+    bw_metal_test_fail_water_pipeline(pass);
+    CHECK(water_view(background, 0, 1, NULL) == retail);
+    check_water_counts(0, 1);
+    CHECK(bw_metal_backend_water_preset() == BW_METAL_WATER_RETAIL);
+    CHECK(bw_metal_test_active_water_preset() == BW_METAL_WATER_RETAIL);
 }
 
 static void setup_ocean_reflect_scene(void)
@@ -4562,15 +4936,10 @@ static void water_benchmark_test(void)
 {
     int complete = 0;
     size_t retail_samples = 0, realistic_samples = 0;
-    setup_realistic_water_scene();
     CHECK(!bw_metal_backend_set_water_preset(BW_METAL_WATER_REALISTIC));
     CHECK(bw_metal_backend_water_preset() == BW_METAL_WATER_RETAIL);
     for (unsigned frame = 0; frame < 20u && !complete; frame++) {
-        clear(0xFF102030u);
-        method(0x0100, BW_DRAW_MARKER_OCEAN_DRAW);
-        draw(3);
-        flip();
-        expect_no_error();
+        (void)water_view(0xFF102030u, 0, 1, NULL);
         bw_metal_test_water_benchmark(&complete, &retail_samples,
                                       &realistic_samples);
     }
@@ -4585,14 +4954,9 @@ static void water_capture_test(void)
 {
     int complete = 0;
     unsigned images = 0, supported_frames = 0;
-    setup_realistic_water_scene();
     CHECK(!bw_metal_backend_set_water_preset(BW_METAL_WATER_REALISTIC));
     for (unsigned frame = 0; frame < 8u && !complete; frame++) {
-        clear(0xFF102030u + frame);
-        method(0x0100, BW_DRAW_MARKER_OCEAN_DRAW);
-        draw(3);
-        flip();
-        expect_no_error();
+        (void)water_view(0xFF102030u + frame, 0, 1, NULL);
         bw_metal_test_water_capture(&complete, &images, &supported_frames);
     }
     CHECK(complete);
@@ -7327,8 +7691,7 @@ int main(int argc, char **argv)
         setenv("BW_NATIVE_DIAGNOSTIC", "1", 1);
         setenv("BW_GPU_AUDIT", "1", 1);
     } else if (!strcmp(argv[1], "water-preset") ||
-               !strcmp(argv[1], "ocean-realistic") ||
-               !strcmp(argv[1], "ocean-realistic-fallback")) {
+               !strncmp(argv[1], "ocean-realistic", sizeof("ocean-realistic") - 1u)) {
         s_edition = BW_ED_REMASTERED;
         setenv("BW_METAL_WATER", "realistic", 1);
     } else if (!strcmp(argv[1], "ocean-reflect-single-original")) {
@@ -7716,6 +8079,18 @@ int main(int argc, char **argv)
         realistic_water_test();
     else if (!strcmp(argv[1], "ocean-realistic-fallback"))
         realistic_water_fallback_test();
+    else if (!strcmp(argv[1], "ocean-realistic-views"))
+        realistic_water_views_test();
+    else if (!strcmp(argv[1], "ocean-realistic-cover"))
+        realistic_water_cover_test();
+    else if (!strcmp(argv[1], "ocean-realistic-stray"))
+        realistic_water_stray_test();
+    else if (!strcmp(argv[1], "ocean-realistic-no-lit-pipeline"))
+        realistic_water_pipeline_test(BW_X_WATER_PASS_LIT);
+    else if (!strcmp(argv[1], "ocean-realistic-no-reflection-pipeline"))
+        realistic_water_pipeline_test(BW_X_WATER_PASS_REFLECTION);
+    else if (!strcmp(argv[1], "ocean-realistic-no-foam-pipeline"))
+        realistic_water_pipeline_test(BW_X_WATER_PASS_FOAM);
     else if (!strcmp(argv[1], "ocean-reflect-single-target-switch"))
         ocean_reflect_single_target_switch_test();
     else if (!strcmp(argv[1], "ocean-reflect-single-groups"))

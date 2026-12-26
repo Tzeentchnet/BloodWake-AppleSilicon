@@ -156,7 +156,10 @@ foreach(case semaphore-release semaphore-concurrent visual
              xrgb-single-reject-incomplete-rect xrgb-single-reject-depth
              extended-basic extended-texture-cache
              ocean-marker-batches ocean-fingerprint ocean-marker-retail
-             ocean-realistic ocean-realistic-fallback ocean-reflect-single
+             ocean-realistic ocean-realistic-fallback ocean-realistic-views
+             ocean-realistic-stray ocean-realistic-cover
+             ocean-realistic-no-lit-pipeline ocean-realistic-no-reflection-pipeline
+             ocean-realistic-no-foam-pipeline ocean-reflect-single
              ocean-reflect-single-scale ocean-reflect-single-fallback
              ocean-reflect-single-disabled ocean-reflect-single-original
              ocean-reflect-single-target-switch ocean-reflect-single-groups

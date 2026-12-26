@@ -26,7 +26,7 @@ been formally compared with a real Xbox, and gamepads do not work.
 | Keyboard and mouse | Work in builds with the keyboard hook, which is off by default |
 | Sound | Runs through CoreAudio, with both programs of the Xbox sound chip. No one has yet confirmed how it sounds. |
 | Game bug fixes | All 43 upstream changes are registered and the game-side ones are built. Two depend on widescreen and others on DirectX 11; see [EDITIONS.md](EDITIONS.md). |
-| Realistic water | Experimental and off by default. Covers only the sea's base layer, and looks almost the same as Retail. |
+| Realistic water | Experimental and off by default. Redraws the sea's surface, reflections and foam. Seen in a night battle and one day mission; not yet judged in motion. |
 
 Three things need switching on: the keyboard hook, the mouse, and the
 approximation of the Xbox's quincunx anti-aliasing filter. The
@@ -77,24 +77,26 @@ The first three are described in
 
 ## Tests
 
-All of these passed on 2026-12-24 or 2026-12-25, on an Apple M5 with the
-macOS 26.5 SDK, in new Release builds:
+All of these passed between 2026-12-24 and 2026-12-26, on an Apple M5 in new
+Release builds. The Metal, window and F1 panel, support, hook, host and Python
+suites were repeated on 2026-12-26, after the water change; the others were
+built with the macOS 26.5 SDK:
 
 | Suite | Passed |
 | --- | --- |
-| Metal backend | 382 |
+| Metal backend | 388 |
 | macOS window and F1 panel | 62 |
 | Sound-chip memory access (MMIO) | 35 |
 | DMA ownership | 15 |
 | Support and settings | 13 |
 | Input | 11 |
 | GPU capture | 11 |
-| Hook portability | 10 |
+| Hook portability | 11 |
 | macOS host | 8 |
 | Sound output | 6 |
 | Metal MSAA capability and smoke, Metal smoke | 2, 2 and 1 |
-| **Native total** | **558** |
-| Python, including 66 for the diagnostic runner | 150 |
+| **Native total** | **565** |
+| Python, including 66 for the diagnostic runner | 151 |
 
 Of the sanitizer checks recorded in [VALIDATION.md](VALIDATION.md), only the
 sound one was repeated then. The 100-run sound stress test was not. These suites use
@@ -139,5 +141,5 @@ Details are in the [performance task list](performance/ROADMAP.md) and
    measurement shows what is slow.
 
 Keep the current presentation method and quality defaults unless new evidence
-says otherwise. New water effects are paused until the performance work is
-settled.
+says otherwise. Water effects that need the scene's colour or depth, such as
+refraction and caustics, wait until the cost of the new surface is accepted.

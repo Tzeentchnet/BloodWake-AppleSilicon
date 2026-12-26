@@ -2672,6 +2672,12 @@ static void fill_xbatch(BwXBatch *xb, const Nv2aRenderState *rs)
     xb->other_stage_input = s_gpu.other_stage_input;
     xb->draw_marker = s_gpu.draw_marker;
     xb->water = s_gpu.water;
+    if (xb->water.pass != BW_X_WATER_PASS_NONE) {
+        memcpy(xb->water_constants.light, nv2a_vsh_constant(147),
+               sizeof xb->water_constants.light);
+        memcpy(xb->water_constants.ripple, nv2a_vsh_constant(189),
+               sizeof xb->water_constants.ripple);
+    }
     if (xb->draw_marker == BW_X_DRAW_MARKER_OCEAN)
         s_gpu.draw_marker_copies++;
 }

@@ -43,6 +43,13 @@ typedef struct {
     uint8_t reserved;
 } BwXWaterDraw;
 
+/* The title's own vertex-program constants for the ocean, as they stood when a
+ * marked water draw was handed over; all zero for any other draw. */
+typedef struct {
+    float light[4];             /* c[147]: x, y, z, the unit direction to the sun or moon (z up) */
+    float ripple[4];            /* c[189]: ripple coordinates = world x, y * [0], [3] + [1], [2] */
+} BwXWaterConstants;
+
 typedef struct {
     float x, y, z, rhw;         /* surface pixels, z as produced, 1/w */
     float d0[4], d1[4];         /* diffuse, specular: r, g, b, a in [0,1] */
@@ -68,6 +75,7 @@ typedef struct {
     uint8_t tex_border_src[4];  /* FORMAT's border source: 1 = that colour, 0 = the texture's edge */
     uint8_t draw_marker;        /* BW_X_DRAW_MARKER_* compatibility presence marker */
     BwXWaterDraw water;         /* versioned pass/view identity; zero version means unavailable */
+    BwXWaterConstants water_constants;
 } BwXBatch;
 
 /* Vertex programs on the GPU. Instead of running the title's vertex program

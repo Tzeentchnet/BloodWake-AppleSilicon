@@ -23,7 +23,7 @@ definition data remain private and must not be committed.
 | Base Metal performance | Three-submission ownership, GPU-private feedback, multi-target consolidation, and combiner specialization validated; representative Native/auto 4x is display-limited near 60 FPS after cold warm-up. Pipeline warm-up and presentation measurement are complete | Qualify broader workloads/devices, then port vertex work or optimize GPU passes only for a measured miss. |
 | Lighting and renderer modernization | Current path and options mapped | Inventory representative fixed-function, vertex-program, light, material, and shadow use; then pilot an explicitly marked opaque fixed-function family with a semantic Metal lighting contract. |
 | Upstream fixes | Registry/source parity verified; Metal distant-water reflection depth ported | Re-run the offline parity checker whenever upstream changes and retain explicit fallback coverage for the Metal private-depth path. |
-| Realistic water | Three pass boundaries and private reflection depth validated in representative gameplay; base-performance budget now measured | Resume refraction, absorption, SSR, foam, and modern composition through the separate visual plan with per-phase performance gates. |
+| Realistic water | New surface, reflection and foam shaders for all three passes; seen in a night battle and a day mission | Judge it in motion, in storms, at sunset and in split screen, then decide on refraction, absorption and SSR through the separate visual plan with per-phase performance gates. |
 
 ## F1 runtime settings
 
@@ -219,18 +219,17 @@ three Retail material passes, traces the versioned pass markers into Metal,
 inventories verified and unavailable shader inputs, and defines the
 mechanics-preservation boundary.
 
-The research explains the current near-Retail result: the optional fragment
-entry applies a deliberately small RGB-only treatment to the marked lit/base
-pass, while the later cube-reflection and wake-foam passes remain Retail.
+It also explained why the first Realistic shader looked like Retail: it was a
+small colour change to the lit pass, under a reflection pass that covers at
+least 35% of it.
 
 The view and three-pass boundaries are confirmed in single-player gameplay, and
 the distant-water-line fix (`OCEAN_REFLECT_SINGLE`) is implemented on Metal. The
 next safe water work is:
 
 1. check the view and pass boundaries in split screen;
-2. replace separate-run comparisons with same-execution aligned A/B capture;
-3. isolate pass 1 and pass 2 before tuning either shader; and
-4. keep scene color, sampled depth, refraction, absorption, shoreline foam,
+2. judge the Realistic surface in motion and in the scenes not yet seen; and
+3. keep scene color, sampled depth, refraction, absorption, shoreline foam,
    and replacement art out of scope until a new resource/material contract is
    designed and justified.
 
@@ -292,20 +291,16 @@ publishing the private hash values.
 
 Remastered now exposes `graphics.water_rendering=retail|realistic` in F1 and
 the strict `BW_METAL_WATER` startup switch. Retail is the default and continues
-to use the existing `extended_fragment` pipeline. Realistic has a separate
-pipeline cache key and fragment entry, activates only at a flip boundary, and
-requires both the explicit ocean marker and the validated stage-0 texture plus
-passthrough water-basis shape. Unsupported marked batches fall back
-individually to retail. A realistic pipeline-creation failure explicitly
-returns the requested/active preset to retail before retrying the retail
-pipeline.
+to use the existing `extended_fragment` pipeline. Realistic replaces the pixel
+shading of all three ocean passes, activates only at a flip boundary, and takes
+a water view only if its markers and complete pass setup match the title's
+exactly. Anything else is drawn as Retail; a pipeline-creation failure or a
+mismatch inside a view returns the setting to Retail. The shaders and their
+inputs are described in [WATER_RENDERING.md](WATER_RENDERING.md#4-what-the-optional-realistic-preset-does).
+The setting is deliberately absent from quality presets.
 
-The optional shader decodes the existing interpolated water normal and
-view-direction basis, applies a restrained Schlick-style Fresnel weight to the
-stage-0 water sample and fog-atmosphere colors, and preserves the Retail
-alpha. The later Retail cube-reflection and wake-foam passes are unchanged. It
-adds no replacement assets, depth reads, refraction, absorption, foam, or
-shoreline logic. The setting is deliberately absent from quality presets.
+The rest of this section up to the last paragraph records the first version of
+the shader, which changed only the lit pass.
 
 Synthetic coverage proves default Retail behavior, frame-boundary activation,
 Original rejection, strict environment parsing, deterministic marked-pixel
@@ -324,9 +319,10 @@ GPU duration by 4.548%-4.822% for mean, 1.865%-3.570% for median, and
 sharing those buffers, so these ranges are not isolated fragment-shader cost.
 No automatic acceptance threshold or visual-quality conclusion is inferred.
 
-Runtime activation and controlled performance evidence are complete for the
-exercised automated scene. Retail/Realistic visual comparisons across
-calm/storm, day/night, shore, split-screen, reflection, and wake scenes remain
-open. The preset stays experimental, default-off, and absent from quality
-presets. Depth absorption, refraction, replacement foam, and shoreline
-effects still require separate depth/material ownership.
+The present shaders ran in a night battle and a scripted day mission with no
+fallback or marker rejection. Their cost is in
+[METAL_QUALITY.md](METAL_QUALITY.md#controlled-water-gpu-benchmark). Storm,
+sunset, split-screen and motion review remain open, so the preset stays
+experimental, default-off, and absent from quality presets. Depth absorption,
+refraction and shoreline effects still require separate depth/material
+ownership.

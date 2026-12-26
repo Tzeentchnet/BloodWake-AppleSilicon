@@ -1,6 +1,6 @@
 # Modern water TODO
 
-Updated 2026-12-24.
+Updated 2026-12-26.
 
 This is the implementation tracker for
 [the modern water plan](MODERNIZATION.md).
@@ -29,7 +29,7 @@ Completed in the first two implementation slices:
   executor.
 - [x] Added a versioned pass/view record to extended executor batches.
 - [x] Preserved the existing `BW_X_DRAW_MARKER_OCEAN` compatibility marker.
-- [x] Kept the current Realistic shader restricted to typed lit draws.
+- [x] Kept the Realistic shader of that time restricted to typed lit draws.
 - [x] Added synthetic coverage for all three pass types, view inheritance,
   legacy compatibility, unknown versions, mismatched views, pending-draw view
   termination, and fail-closed recovery.
@@ -44,6 +44,25 @@ Completed in the first two implementation slices:
   always executing the generated title body.
 - [x] Added aggregate per-pass scope and per-view begin/end diagnostics.
 - [x] Verified unchanged Retail and current Realistic rendering tests.
+
+Completed in the third slice, the in-place surface (NW-150):
+
+- [x] Identified every input of the three passes from a scan of 20 private
+  captures and the title's vertex program; see
+  [WATER_RENDERING.md](../WATER_RENDERING.md#2-the-three-retail-ocean-passes).
+- [x] Carried the title's light direction and ripple scale to the backend for
+  marked draws.
+- [x] Replaced the lit-only Realistic shader with lit, reflection and foam
+  shaders chosen once per view.
+- [x] Ported upstream's `HIFPS_EYE`, so highlights follow the drawn camera.
+- [x] Compared both settings on the same recorded frames, by day and by night,
+  and measured the cost in the game.
+- [ ] Review it in motion, and in storm, sunset, shore and split-screen scenes.
+
+It draws straight over the title's passes, without the private targets and
+composite of NW-200. That keeps it cheap but rules out refraction and
+depth-based colour. The `realistic` setting now selects it: the shader it
+replaced looked almost the same as Retail, so there was nothing to preserve.
 
 Runtime validation status:
 
@@ -91,6 +110,7 @@ Validation at the time of this implementation (current counts are in
 | NW-007 | `[x]` | Emit runtime lit/reflection/foam/view events | NW-004, NW-005, NW-006 | Representative gameplay has balanced view 0, all passes, zero rejection, and clean fingerprints |
 | NW-008 | `PAUSED` | Build same-execution Retail/modern capture | NW-007 | Pixel-aligned full-water A/B pairs are produced |
 | NW-100 | `[x]` | Port `OCEAN_REFLECT_SINGLE` to Metal | NW-005, NW-007 | Private-depth behavior matches the DX11 design and activates in gameplay |
+| NW-150 | `IN PROGRESS` | Draw a modern surface in place of the three title passes | NW-007 | Accepted in motion and in representative scenes, at an accepted cost |
 | NW-200 | `BLOCKED` | Add water frame-resource contract | NW-004, NW-007 | Scene color/depth/water depth survive all ownership tests |
 | NW-300 | `BLOCKED` | Implement Modern Surface v1 | NW-200 | Obvious accepted improvement within budget |
 | NW-400 | `BLOCKED` | Implement optical volume and SSR | NW-300 | Stable depth/refraction/absorption with safe fallback |
@@ -165,7 +185,8 @@ Validation at the time of this implementation (current counts are in
 - [x] Add target-switch, fixed-scale, live-resize, grouped-pass,
   Original/disabled, and allocation-failure tests.
 - [ ] Add a focused nonzero title polygon-offset parity case.
-- [ ] Add pass-2-only diagnostic shaping after pass 2 has explicit identity.
+- [x] Shape pass 2 after it has explicit identity (done in NW-150, with passes
+  1 and 3).
 - [ ] Measure eligible water mip/filter states before tuning anisotropy.
 - [ ] Keep all enhancement paths default-off until representative review.
 
@@ -206,11 +227,15 @@ Validation at the time of this implementation (current counts are in
 
 ## Phase 3 - Modern Surface v1
 
+NW-150 already has multi-scale ripples, roughness-aware Fresnel, sky reflection
+and a direct glint, but drawn into the title's own 8-bit target. The items below
+are for the private composite, and can start from those shaders.
+
 - [ ] Add a bounded linear working space for water.
 - [ ] Add world-anchored multi-scale micro normals.
 - [ ] Runtime-prefilter the title sky cube into roughness mips.
 - [ ] Add water Fresnel and roughness-aware environment reflection.
-- [ ] Extract and validate sun/moon direction before adding a direct glint.
+- [x] Extract and validate sun/moon direction before adding a direct glint.
 - [ ] Match the title's fog and presentation gamma ownership.
 - [ ] Preserve Retail wake foam until the modern foam path is ready.
 - [ ] Add debug views for normals, Fresnel, roughness, environment mip,

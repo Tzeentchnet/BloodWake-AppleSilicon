@@ -164,9 +164,9 @@ static const BwSetting s_set[] = {
         { "8", "8x", "fix:+VFX_ANISO;env:BW_VFX_AF=8" },
         { "16", "16x", "fix:+VFX_ANISO;env:BW_VFX_AF=16" } } },
     { "Graphics", "graphics", "water_rendering", "Water rendering",
-      "Retail keeps the existing ocean shader exactly. Realistic is an optional "
-      "experimental Metal preset that adds restrained reflection shaping only to "
-      "explicitly identified ocean draws; unsupported passes stay retail.",
+      "Retail is the game's own water. Realistic adds finer ripples, stronger sky "
+      "reflections, glints from the sun or moon, and foam that breaks up. It is an "
+      "experiment and costs some speed. The waves themselves stay the same.",
       "retail", "remastered",
       { { "retail", "Retail (original shader)", "" },
         { "realistic", "Realistic (experimental)",

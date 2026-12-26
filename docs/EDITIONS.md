@@ -39,8 +39,9 @@ switch in [SETTINGS.md](SETTINGS.md).
 - **Bug fixes**: missions that could not be finished, AI rules that never
   matched, and sounds that never played, among others. The
   [full list](SETTINGS.md#fixes) says what each one changes.
-- **Realistic water**: a macOS-only experiment, off by default. It currently
-  looks almost the same as the original water.
+- **Realistic water**: a macOS-only experiment, off by default. It adds finer
+  ripples, stronger sky reflections, sun and moon glints and better foam, and
+  needs more GPU time.
 
 **Split-screen detail** is included but has not been tested on a Mac.
 

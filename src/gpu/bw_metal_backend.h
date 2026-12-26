@@ -51,9 +51,10 @@ int bw_metal_backend_resize_presenter(uint32_t drawable_width,
 int bw_metal_backend_set_anisotropy(unsigned anisotropy);
 unsigned bw_metal_backend_anisotropy(void);
 
-/* Request the optional marked-ocean fragment pipeline. Retail is the exact
- * default and fallback. Realistic is Remastered-only and activates at the next
- * executor flip; unmarked and unsupported marked batches always use retail. */
+/* Request the optional shaders for the title's three ocean passes. Retail is
+ * the exact default and fallback. Realistic is Remastered-only and activates at
+ * the next executor flip. It takes whole water views whose passes match the
+ * title's known setup; every other batch uses retail. */
 int bw_metal_backend_set_water_preset(BwMetalWaterPreset preset);
 BwMetalWaterPreset bw_metal_backend_water_preset(void);
 

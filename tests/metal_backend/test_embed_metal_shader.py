@@ -35,10 +35,10 @@ class EmbedMetalShaderTests(unittest.TestCase):
         self.assertIn("#define BW_METAL_OFFLINE_SHADER_LIBRARIES 0", text)
         self.assertIn(
             's_metal_shader_source_sha256[] = '
-            '"3fda260b7e0584eeea7d6a6d55229854dd67b310a447f9c1b45e21f617a2dec7"',
+            '"91bb9a9f73a40a9e406822504d995361b07ee6d1602e759cbaf06eb37bc65f02"',
             text,
         )
-        self.assertIn("s_metal_shader_source_size = 20571u", text)
+        self.assertIn("s_metal_shader_source_size = 26566u", text)
         self.assertIn("s_metal_shader_library_default_size = 0u", text)
         self.assertNotIn(str(ROOT), text)
 

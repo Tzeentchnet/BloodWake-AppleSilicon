@@ -121,7 +121,7 @@ float4 extended_shade(XVarying in, constant XUniforms &u,
     texture2d_array<float> cube0, texture2d_array<float> cube1,
     texture2d_array<float> cube2, texture2d_array<float> cube3,
     sampler samp, sampler samp1, sampler samp2, sampler samp3,
-    bool realistic, uint4 texture_state, uint4 stages_state,
+    uint4 texture_state, uint4 stages_state,
     uint4 dot_state, uint4 c0, uint4 c1, uint4 c2, uint4 c3,
     uint4 c4, uint4 c5, uint4 c6, uint4 c7,
     uint2 final_state, uint2 alpha_state) {
@@ -231,24 +231,6 @@ float4 extended_shade(XVarying in, constant XUniforms &u,
     if (!ok) discard_fragment();
   }
   if (texture_state.x) o.rgb = floor(o.rgb * 255.0 + 0.5) / 255.0;
-  if (realistic) {
-    float3 n = tc[1].rgb * 2.0 - 1.0;
-    float3 e = tc[2].rgb * 2.0 - 1.0;
-    float nl = length(n), el = length(e);
-    if (isfinite(nl) && isfinite(el) && nl > 0.0001 && el > 0.0001) {
-      float ndv = saturate(abs(dot(n / nl, e / el)));
-      float edge = 1.0 - ndv, edge2 = edge * edge;
-      float fresnel = 0.02 + 0.98 * edge2 * edge2 * edge;
-      float3 existing_reflection = saturate(r[8].rgb);
-      float reflection_luma = dot(existing_reflection, float3(0.2126, 0.7152, 0.0722));
-      float3 restrained_reflection = mix(float3(reflection_luma), existing_reflection, 0.72);
-      float3 atmosphere = saturate(u.fog_color.rgb);
-      float3 reflection = mix(restrained_reflection, atmosphere,
-                              0.16 + 0.30 * fresnel);
-      float strength = saturate((0.025 + 0.18 * fresnel) * saturate(in.fogp));
-      o.rgb = saturate(mix(o.rgb, reflection, strength));
-    }
-  }
   return o;
 }
 fragment float4 extended_fragment(XVarying in [[stage_in]],
@@ -261,7 +243,7 @@ fragment float4 extended_fragment(XVarying in [[stage_in]],
     sampler samp2 [[sampler(2)]], sampler samp3 [[sampler(3)]]) {
   return extended_shade(in, u, tex, tex1, tex2, tex3,
                         cube0, cube1, cube2, cube3,
-                        samp, samp1, samp2, samp3, false,
+                        samp, samp1, samp2, samp3,
                         u.texture, u.stages, u.dot_state,
                         u.combiner[0], u.combiner[1], u.combiner[2], u.combiner[3],
                         u.combiner[4], u.combiner[5], u.combiner[6], u.combiner[7],
@@ -277,7 +259,7 @@ fragment float4 extended_specialized_fragment(XVarying in [[stage_in]],
     sampler samp2 [[sampler(2)]], sampler samp3 [[sampler(3)]]) {
   return extended_shade(in, u, tex, tex1, tex2, tex3,
                         cube0, cube1, cube2, cube3,
-                        samp, samp1, samp2, samp3, false,
+                        samp, samp1, samp2, samp3,
                         uint4(sx0, sx1, sx2, sx3),
                         uint4(ss0, ss1, ss2, ss3),
                         uint4(sd0, sd1, sd2, sd3),
@@ -291,21 +273,126 @@ fragment float4 extended_specialized_fragment(XVarying in [[stage_in]],
                         uint4(sc70, sc71, sc72, sc73),
                         uint2(sf0, sf1), uint2(sa0, sa1));
 }
-fragment float4 realistic_water_fragment(XVarying in [[stage_in]],
-    constant XUniforms &u [[buffer(1)]],
-    texture2d<float> tex [[texture(0)]], texture2d<float> tex1 [[texture(1)]],
-    texture2d<float> tex2 [[texture(2)]], texture2d<float> tex3 [[texture(3)]],
-    texture2d_array<float> cube0 [[texture(4)]], texture2d_array<float> cube1 [[texture(5)]],
-    texture2d_array<float> cube2 [[texture(6)]], texture2d_array<float> cube3 [[texture(7)]],
-    sampler samp [[sampler(0)]], sampler samp1 [[sampler(1)]],
-    sampler samp2 [[sampler(2)]], sampler samp3 [[sampler(3)]]) {
-  return extended_shade(in, u, tex, tex1, tex2, tex3,
-                        cube0, cube1, cube2, cube3,
-                        samp, samp1, samp2, samp3, true,
-                        u.texture, u.stages, u.dot_state,
-                        u.combiner[0], u.combiner[1], u.combiner[2], u.combiner[3],
-                        u.combiner[4], u.combiner[5], u.combiner[6], u.combiner[7],
-                        u.final.xy, uint2(uint(u.alpha.x), uint(u.alpha.z > 0.5)));
+/* The Realistic water surface: one fragment for each of the title's three ocean
+ * passes. The backend selects them only for the exact pass layouts it knows
+ * (s_water_layouts in bw_metal_backend.m), so the inputs are fixed:
+ *   lit         tc0 ripple uv, d0 light and tc1 eye in tangent space (0..1
+ *               encoded), tc3.a the boats' shadow
+ *   reflection  tc0 ripple uv, tc1-3.xyz tangent to world, tc1-3.w the
+ *               direction to the eye in world space
+ *   foam        tc0 foam uv, tc1 ripple uv (its alpha is the wake mask), d0
+ *               the two weights
+ * Tangent x runs against world x. Geometry, depth and blending stay the
+ * title's. */
+struct WaterUniforms { float4 light, ripple, ambient, diffuse, sun; };
+constant float3 water_mean = float3(1.0 / 3.0);
+float3 water_linear(float3 c) { return c * c; }
+float3 water_encode(float3 c) { return sqrt(max(c, 0.0)); }
+float3 water_unit(float3 v) { return v * rsqrt(max(dot(v, v), 1e-8)); }
+float2 water_uv(float4 tc) { return finite_uv(tc.xy / (tc.w != 0.0 ? tc.w : 1.0)); }
+float2 water_turn(float2 v, float2 a) { return float2(a.x * v.x - a.y * v.y, a.y * v.x + a.x * v.y); }
+float2 water_unturn(float2 v, float2 a) { return float2(a.x * v.x + a.y * v.y, a.x * v.y - a.y * v.x); }
+/* The haze is near white by day and near black at night. */
+float water_day(constant XUniforms &u) { return saturate(dot(u.fog_color.rgb, water_mean)); }
+float3 water_haze(float3 c, float fog, constant XUniforms &u) {
+  return water_encode(mix(water_linear(u.fog_color.rgb), c, saturate(fog)));
+}
+float2 water_octave(texture2d<float> ripple, sampler samp, float2 uv, float2 angle, float scale) {
+  float3 m = ripple.sample(samp, water_turn(uv, angle) * scale).rgb * 2.0 - 1.0;
+  return water_unturn(float2(-m.x, m.y) / max(m.z, 0.35), angle);
+}
+/* The title's animated ripple map at four sizes and angles, so that neither its
+ * 9-unit tile nor its texels show. The slopes its mips average away far off
+ * come back as roughness. */
+float2 water_slope(texture2d<float> ripple, sampler samp, float2 uv, float2 scroll, thread float &rough) {
+  float texels = length(fwidth(uv)) * float(ripple.get_width());
+  rough = 0.045 + 0.20 * saturate(log2(max(texels, 1.0)) / 6.0);
+  return 0.90 * water_octave(ripple, samp, uv, float2(1.0, 0.0), 1.0)
+       + 0.62 * water_octave(ripple, samp, uv + scroll * 1.7, float2(0.7986, 0.6018), 0.27)
+       + 0.55 * water_octave(ripple, samp, uv - scroll * 0.9, float2(0.3584, -0.9336), 2.83)
+       + 0.40 * water_octave(ripple, samp, uv + scroll * 0.6, float2(-0.7071, 0.7071), 7.9);
+}
+fragment float4 water_lit_fragment(XVarying in [[stage_in]],
+    constant XUniforms &u [[buffer(1)]], constant WaterUniforms &w [[buffer(2)]],
+    texture2d<float> ripple [[texture(0)]], sampler samp [[sampler(0)]]) {
+  float rough;
+  float2 slope = water_slope(ripple, samp, water_uv(in.tc0), w.ripple.yz, rough);
+  float3 n = water_unit(float3(-slope.x, slope.y, 1.0));
+  float3 l = water_unit(in.d0.rgb * 2.0 - 1.0), e = water_unit(in.tc1.rgb * 2.0 - 1.0);
+  float shadow = saturate(in.tc3.a), day = water_day(u);
+  float3 diffuse = water_linear(w.diffuse.rgb), sun = water_linear(w.sun.rgb);
+  /* The water's own colour; by moonlight a little less red. */
+  float wrap = saturate(0.30 + 0.70 * dot(n, l));
+  float3 c = water_linear(w.ambient.rgb) * 0.7 + diffuse * mix(wrap * wrap, wrap, day) * shadow;
+  c *= mix(float3(0.88, 0.94, 0.90), float3(0.62), day);
+  /* The title's highlight, kept broad and low: light off slopes too fine to see. */
+  float glow = saturate(dot(reflect(-l, water_unit(float3(n.xy * 1.35, n.z))), e));
+  c += sun * (0.45 * pow(glow, 5.0) + 0.55 * pow(glow, 14.0)) * shadow * mix(0.46, 0.045, day);
+  /* Light through thin crests towards the viewer. */
+  float through = saturate(dot(water_unit(float3(-l.xy, 0.15)), e));
+  c += diffuse * sun * float3(0.55, 1.0, 0.85) * (through * through * through)
+     * saturate(length(slope) * 1.6) * 0.55 * shadow;
+  /* What lies under the water shows as much as it does in the title, whose
+   * reflection pass covers a further 0.35 to 0.70 of it (0.75 N.E = 1 - d1.a);
+   * by day ours covers far less than that looking down. */
+  float under = saturate(1.0 - in.d1.a);
+  under *= mix(1.0, 0.30 + 0.4667 * under, day);
+  return float4(water_haze(c, in.fogp, u), 1.0 - under);
+}
+fragment float4 water_reflection_fragment(XVarying in [[stage_in]],
+    constant XUniforms &u [[buffer(1)]], constant WaterUniforms &w [[buffer(2)]],
+    texture2d<float> ripple [[texture(0)]], texture2d_array<float> cube [[texture(7)]],
+    sampler samp [[sampler(0)]], sampler cube_samp [[sampler(3)]]) {
+  float rough;
+  float2 slope = water_slope(ripple, samp, water_uv(in.tc0), w.ripple.yz, rough);
+  float3 nt = water_unit(float3(-slope.x, slope.y, 1.0));
+  float3 n = water_unit(float3(dot(in.tc1.xyz, nt), dot(in.tc2.xyz, nt), dot(in.tc3.xyz, nt)));
+  float3 e = water_unit(float3(in.tc1.w, in.tc2.w, in.tc3.w));
+  float ne = dot(n, e);
+  if (ne < 0.02) { n = water_unit(n + e * (0.02 - ne)); ne = 0.02; }
+  /* Mean Fresnel over the slopes a pixel covers (after Bruneton et al. 2010). */
+  float fresnel = 0.02 + 0.98 * pow(1.0 - ne, 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(rough, 1.5));
+  /* At night the title's own share of sky, which it dims by its cover too:
+   * real Fresnel would leave the water near the viewer flat and grey. */
+  float night = 1.0 - water_day(u), cover = 0.70 - 0.35 * ne;
+  fresnel = max(fresnel, cover * night);
+  float3 r = reflect(-e, n);
+  r.z = abs(r.z) + 0.35 * rough;
+  float3 sky = water_linear(cube_sample(cube, cube_samp, r).rgb) * mix(1.0, cover * cover, night);
+  /* The sun or moon itself: a GGX glint. It raises the coverage, so the title's
+   * source-alpha blend gives sky * fresnel + glint over the lit pass. */
+  float3 l = water_unit(w.light.xyz), h = water_unit(l + e);
+  float nh = saturate(dot(n, h)), nl = saturate(dot(n, l));
+  float a2 = max(rough * rough * rough * rough, 2e-5), d = nh * nh * (a2 - 1.0) + 1.0;
+  float visible = 0.5 / max(mix(2.0 * nl * ne, nl + ne, rough), 1e-3);
+  float edge = 0.02 + 0.98 * pow(1.0 - saturate(dot(e, h)), 5.0);
+  float3 sun = water_linear(w.sun.rgb);
+  float3 light = sun * min(a2 / (M_PI_F * d * d) * visible * edge * nl * mix(0.8, 5.0, water_day(u)), 6.0);
+  float glint = 1.0 - exp(-max3(light.r, light.g, light.b));
+  float coverage = fresnel + (1.0 - fresnel) * glint;
+  float3 c = (sky * fresnel + sun * glint * 1.15) / max(coverage, 1e-3);
+  return float4(water_haze(c, in.fogp, u), saturate(coverage));
+}
+/* The title's wake and shore coverage, dissolved through its own foam texture. */
+fragment float4 water_foam_fragment(XVarying in [[stage_in]],
+    constant XUniforms &u [[buffer(1)]], constant WaterUniforms &w [[buffer(2)]],
+    texture2d<float> foam [[texture(0)]], texture2d<float> ripple [[texture(1)]],
+    sampler samp [[sampler(0)]], sampler ripple_samp [[sampler(1)]]) {
+  float2 uv = water_uv(in.tc0);
+  float3 shore = foam.sample(samp, uv).rgb * in.d0.rgb;
+  float wake = ripple.sample(ripple_samp, water_uv(in.tc1)).a * in.d0.a;
+  float cover = saturate(shore.b + wake);
+  float pattern = saturate(foam.sample(samp, water_turn(uv, float2(0.80, 0.60)) * 2.3).b * 0.62
+                         + foam.sample(samp, water_turn(uv, float2(0.35, -0.94)) * 5.1).b * 0.48);
+  float solid = smoothstep(0.02, 0.75, cover);
+  float a = cover * mix(smoothstep(0.62 - 0.62 * solid, 1.02 - 0.55 * solid, pattern + 0.15),
+                        1.0, solid * solid * 0.55);
+  a = max(a, cover * 0.42);                              /* aerated water between the bubbles */
+  float3 light = water_linear(w.diffuse.rgb) * 0.6 + dot(water_linear(w.sun.rgb), water_mean) * 1.35;
+  light = mix(float3(dot(light, float3(0.3, 0.5, 0.2))), light, 0.35);     /* foam scatters white */
+  float3 c = min(light, 1.0) * (0.72 + 0.4 * pattern)
+           * (0.6 + 0.4 * dot(saturate(shore + wake), water_mean));
+  return float4(water_haze(c, in.fogp, u), saturate(a));
 }
 struct PresentVarying { float4 position [[position]]; float2 uv; };
 struct ResolveUniforms { uint width, height, aa_sx, aa_sy; };

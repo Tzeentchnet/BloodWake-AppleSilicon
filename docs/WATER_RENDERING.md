@@ -1,6 +1,6 @@
 # Blood Wake water rendering
 
-Updated 2026-12-24.
+Updated 2026-12-26.
 
 This document is the source-grounded map of Blood Wake's water system for the
 Apple Silicon port. It separates simulation from presentation, records what
@@ -40,11 +40,11 @@ Blood Wake's water is not one shader. It is a pipeline with separate owners:
 | Ocean geometry | The title's ocean renderer | Tile selection, render LOD, evaluated heights/normals, and draw order | Only exact/cached render evaluation or separately gated visual LOD |
 | Retail material | NV2A texture stages and register combiners | Lit surface, sky reflection, wake foam, fog, alpha, and blending | Yes, if Retail remains exact and the optional path is isolated |
 | Metal translation | The project Metal backend | Equivalent texture-stage, combiner, depth, blend, fog, and presentation behavior | Yes |
-| Realistic preset | A separate Metal fragment entry | A small RGB-only post-combiner treatment on one qualified ocean pass | Yes; default-off and Remastered-only |
+| Realistic preset | Three separate Metal fragment entries | The surface colour, reflection, glint and foam of a whole qualified water view | Yes; default-off and Remastered-only |
 
-The current optional shader therefore cannot create a new water model. It can
-only reshape data already submitted by the title for the one pass that is
-explicitly marked and qualified.
+The optional shaders therefore cannot create a new water model. They reshade
+the geometry, normals, sky and foam masks the title already submits, for draws
+that are explicitly marked and match the title's own setup exactly.
 
 ## 1. Simulation and render geometry
 
@@ -111,29 +111,39 @@ diagnostics and the Direct3D renderer establish this high-level division:
 
 | Pass | Verified role | Texture-stage evidence | Current Realistic coverage |
 | --- | --- | --- | --- |
-| 1 | Lit/base water surface | `1/4/4/4`: stage 0 sampled, stages 1-3 pass through interpolants | Yes, only when explicitly marked |
-| 2 | Sky reflection | `1/17/11/12`: sampled input, dot product, diffuse cube reflection, specular cube reflection | No; Retail path only |
-| 3 | Wake foam | Uses the ocean-frame/wake-mask alpha relationship and is blended over the sea | No; Retail path only |
+| 1 | Lit/base water surface | `1/4/4/4`: stage 0 sampled, stages 1-3 pass through interpolants | Yes |
+| 2 | Sky reflection | `1/17/11/12`: sampled input, dot product, diffuse cube reflection, specular cube reflection | Yes |
+| 3 | Wake foam | `1/1/0/0`: foam texture, and the ripple map whose alpha is the wake mask | Yes |
 
-All three passes are part of the final picture. The sea uses blending and does
-not make the scene depth buffer an authoritative water-depth field.
+All three passes are part of the final picture. Each is drawn over the scene
+with source-alpha blending, tests depth without writing it, and drops pixels
+whose alpha is below 4/255. The sea therefore does not make the scene depth
+buffer an authoritative water-depth field.
+
+A scan of 20 private frame captures, by day and by night (1,646 draws of each
+pass), found one combiner setup per pass and no exceptions. The light direction
+and the ripple scale and scroll were the same for all three passes of a view.
+The inputs below come from that scan and from the title's vertex program.
 
 ### Pass 1: lit/base surface
 
-**Verified and runtime-verified.** The explicitly marked batches exercised by
-the Apple Silicon diagnostics consistently use `1/4/4/4`:
+**Verified.** Every scanned batch uses `1/4/4/4`:
 
-- stage 0 samples an existing water input;
-- `tc1` carries an encoded interpolated water normal;
-- `tc2` carries an encoded eye/view basis;
-- `tc3` is another pass-through interpolant;
-- the Retail register combiners produce the pass output using the title's
-  diffuse/specular colors, constants, fog, alpha, and stage sample.
+- stage 0 samples the animated ripple map, a tangent-space normal map whose
+  alpha is the wake mask;
+- `d0` carries the light direction in tangent space;
+- `tc1` carries the direction to the **eye** in tangent space;
+- `tc2` carries the half vector between light and eye;
+- `tc3.a` carries the boats' shadow;
+- `d1.a` is the pass's opacity, `1 - 0.75 (N.E)`; and
+- the ambient, diffuse and sun colours are combiner constants.
 
-The exact artistic role of every stage-0 channel over all animated water
-frames is not fully documented. It is safe to call it the **stage-0 water
-sample**. It is not safe to describe it as the complete sky reflection,
-because the title has a later, dedicated cube-reflection pass.
+Earlier versions of this document called `tc1` the water normal and `tc2` the
+view direction. That was wrong, and the first Realistic shader was built on it.
+
+The sea is partly see-through. Looking straight down, pass 1 covers only a
+quarter of what is behind it, so the seabed and hulls below the surface show.
+The purple and brown patches in daytime water are the seabed.
 
 ### Pass 2: sky reflection
 
@@ -151,11 +161,14 @@ Both the DX11 shader generator and Metal's Retail `extended_shade` implement
 these stage semantics. The cube is uploaded as six slices, with explicit
 Direct3D-compatible face selection.
 
-This pass is drawn after the lit pass. **Inferred:** because it remains Retail
-and blends over pass 1, it can visually dominate or mute a small color change
-made only to pass 1. That is a likely reason the current Realistic preset looks
-almost identical in the exercised scene, but representative isolated pass
-captures are still required.
+The three basis rows are tangent to world space, and their fourth components
+are the direction to the eye in world space. The pass's opacity is
+`0.35 + 0.35 (1 - N.E)`, and the combiner also multiplies the sky by it before
+blending.
+
+This pass is drawn after the lit pass and covers at least 35% of it, which is
+why the first Realistic shader, a small colour change to pass 1 alone, was
+hard to see.
 
 ### Pass 3: wake foam
 
@@ -165,10 +178,11 @@ by title-provided vertex alpha. The Remastered distant-wake fix rebuilds
 incorrect lower mip alpha from the correct top level; it changes distant foam,
 not wave geometry, sea color, or the sky.
 
-The pass now has an explicit title-level submission boundary and semantic
-marker. Its complete Metal state family has not yet been catalogued.
-Replacement foam work must use that boundary rather than texture names,
-addresses, hashes, or broad stage-pattern guesses.
+The pass has an explicit title-level submission boundary and semantic marker.
+Stage 0 is the foam texture, weighted by `d0.rgb` near the shore. Stage 1 is
+the ripple map, and its alpha weighted by `d0.a` is the wake. Replacement foam
+work must use the marker rather than texture names, addresses, hashes, or broad
+stage-pattern guesses.
 
 ## 3. From the title to Metal
 
@@ -243,8 +257,10 @@ GPU backend the inputs consumed by the Retail NV2A pixel path:
 - register-combiner inputs, outputs, constants, and final combiner;
 - dot-product mapping and earlier-stage selection;
 - blend, depth, stencil, cull, alpha-test, and color-mask state;
-- fog color; and
-- the scoped compatibility marker and versioned water pass/view identity.
+- fog color;
+- the scoped compatibility marker and versioned water pass/view identity; and
+- for marked draws only, two vertex-program constants of the title's: the light
+  direction, and the ripple map's scale and scroll (`BwXWaterConstants`).
 
 The contract is borrowed synchronously. It does not provide world-space
 position, a material database, scene-color history, motion vectors, or a
@@ -252,8 +268,8 @@ shader-readable water-depth field.
 
 ### Retail Metal translation
 
-Metal's `extended_fragment` calls the common `extended_shade` body with the
-optional treatment disabled. That body reproduces:
+Metal's `extended_fragment` calls the common `extended_shade` body, which holds
+no water code. That body reproduces:
 
 - projective sampling and address/filter modes;
 - pass-through stages;
@@ -272,79 +288,81 @@ unmipped stages remain 1x.
 ## 4. What the optional Realistic preset does
 
 `graphics.water_rendering=realistic` is Remastered-only, macOS Metal-only,
-default-off, and applied at an executor flip boundary. It uses a separate
-pipeline key and `realistic_water_fragment`; it does not replace
-`extended_fragment`.
+default-off, and applied at an executor flip boundary. It replaces the title's
+pixel shading for the three ocean passes with `water_lit_fragment`,
+`water_reflection_fragment` and `water_foam_fragment`, each with its own
+pipeline key. Geometry, depth, blending, pass order and `extended_fragment` are
+unchanged.
 
 ### Qualification
 
-A batch qualifies only when:
+The choice is made once per water view, at its first lit tile, so a view is
+never part Realistic and part Retail. It needs:
 
-- it carries the explicit ocean marker;
-- stage 0 is a valid sampled 2D texture; and
-- the stage program is the verified `1/4/4/4` shape.
+- the versioned water marker with a known pass and view;
+- register-combiner words, texture stages, dot mapping, blending and alpha test
+  that match the title's setup for that pass exactly (`s_water_layouts` in
+  [`bw_metal_backend.m`](../src/gpu/bw_metal_backend.m));
+- a unit light direction and a usable ripple scale; and
+- all three pipelines already built.
 
-An unmarked draw always uses Retail. An unsupported marked draw falls back for
-that pass. If the separate pipeline cannot be created, the backend reports the
-failure, restores both requested and active presets to Retail, and retries the
-Retail pipeline instead of dropping the draw.
+An unmarked draw always uses Retail. A view that does not qualify is drawn as
+Retail and tried again in the next frame. If a pipeline cannot be created, or a
+later pass of a Realistic view does not match, the backend reports it, draws
+that pass as Retail and returns the setting to Retail, so the two are not mixed
+again.
 
-### Fragment operation
+### The three shaders
 
-The common shader first computes the complete Retail result and performs the
-Retail alpha test. Only then does the optional branch:
+All lighting is computed on squared colours and encoded with a square root
+before the title's blend, with the title's own light, sun, ambient and diffuse
+colours. The title's haze is applied last. How bright the haze is tells day
+from night: near white by day, near black at night.
 
-1. decode `tc1.rgb * 2 - 1` as the interpolated normal;
-2. decode `tc2.rgb * 2 - 1` as the eye/view basis;
-3. reject non-finite or near-zero vectors by leaving Retail unchanged;
-4. compute a restrained Schlick-style view-angle term with water-like base
-   reflectance;
-5. slightly desaturate the stage-0 sample as a roughness proxy;
-6. mix that proxy toward the title's existing fog/atmosphere color;
-7. blend a small amount into the Retail RGB, bounded by the existing fog
-   visibility; and
-8. return the original Retail alpha unchanged.
+**Ripples.** The passes share one surface: the title's animated ripple map
+sampled at four sizes and angles, so that neither its tile nor its texels show.
+The title scrolls the map in a slow circle that never wraps, so the extra layers
+move with it without jumping. Slopes that the mipmaps average away in the
+distance come back as roughness.
 
-This is an experimental color treatment, not physically based water. It does
-not alter geometry, displacement, foam, pass ordering, depth, blending, or
-simulation.
+**Lit.** Diffuse light wrapped around the ripples, the title's highlight kept
+broad and low, light showing through thin crests, and the boats' shadow.
 
-### Why it currently looks close to Retail
+**Reflection.** The title's sky cube, weighted by Fresnel for the roughness of
+the surface, plus a glint of the sun or moon itself (a GGX lobe) from the
+title's light direction. By day the sea reflects little looking down and
+strongly towards the horizon. At night real Fresnel would leave the near water
+flat and grey, so the title's own cover and dimming apply instead.
 
-The small visual difference is consistent with the implementation:
+**Foam.** The title's wake and shore weights decide where foam is. Its own foam
+texture at two sizes decides how it breaks up, so thin foam dissolves into
+strands instead of fading evenly.
 
-- only pass 1 is changed;
-- the blend strength is intentionally low;
-- the title's later sky-reflection pass remains Retail;
-- wake foam remains Retail;
-- no new normal detail, reflection source, depth cue, refraction, absorption,
-  shoreline cue, light direction, or art is available; and
-- the effect fades with the title's existing fog visibility and preserves
-  Retail alpha.
+**What lies under the water** shows as much as in Retail. By day the lit pass
+also takes the share that Retail's reflection would have covered.
 
-The current name should not be read as a claim of physical realism or a
-quality promotion. The preset remains experimental and absent from quality
-presets.
+It adds no displacement, depth reads, refraction, depth-based colour, caustics,
+shoreline detection or new art, and it is not in the quality presets.
 
 ## 5. Shader-input inventory
 
-| Input or capability | Current availability | Confidence | Current optional use | Important limit |
+| Input or capability | Current availability | Confidence | Use by Realistic | Important limit |
 | --- | --- | --- | --- | --- |
-| Complete Retail RGBA | Yes | Verified | RGB is the base; alpha is preserved | Already includes title combiner decisions |
-| Stage-0 water sample | Yes on qualified pass | Verified | Reflection/roughness proxy | Not the complete later cube reflection |
-| Encoded interpolated normal | `tc1.rgb` | Runtime-verified | View-angle term | No separate micro-normal or roughness map |
-| Encoded eye/view basis | `tc2.rgb` | Runtime-verified | View-angle term | Not a full camera or world-space position |
-| Fog color | Yes | Verified | Atmosphere target | It is scene haze, not water absorption color |
-| Fog visibility | Yes | Verified | Bounds optional strength | It is not water thickness |
-| Diffuse/specular colors | Available to common shader | Verified | Not specially reinterpreted | Semantics vary by pass |
-| Four texture-coordinate vectors | Available to common shader | Verified | Two are used on pass 1 | Remaining semantics need pass-specific proof |
-| Retail sky cube | Yes on reflection pass | Verified | Not used by current optional branch | Pass 2 is marked, but the optional shader leaves it Retail |
-| Sampler/mip state | Yes | Verified | Retail sampling and optional anisotropy | Some water stages may be unmipped or point filtered |
+| Ripple normal map | Stage 0 of passes 1 and 2, stage 1 of pass 3 | Verified | Surface slopes at four scales | One 9-unit tile; no roughness map |
+| Light direction | Tangent space in pass 1 (`d0`), world space as a constant | Verified | Diffuse light and the glint | One light per view |
+| Eye direction | Tangent space in pass 1 (`tc1`), world space in pass 2 | Verified | Fresnel, highlight and glint | A direction only, not a position |
+| Tangent-to-world basis | Pass 2 (`tc1`-`tc3`) | Verified | World-space normal | Not carried by passes 1 and 3 |
+| Ambient, diffuse and sun colours | Combiner constants of pass 1 | Verified | All three passes | Read once per view |
+| Boats' shadow | `tc3.a` of pass 1 | Verified | Darkens the lit pass | Not available to the reflection |
+| Retail sky cube | Pass 2 | Verified | Sky reflection | Does not contain boats or land |
+| Foam weights and wake mask | Pass 3 | Verified | Where foam is | No age or direction |
+| Fog color | Yes | Verified | Haze, and the day/night cue | It is scene haze, not water absorption color |
+| Fog visibility | Yes | Verified | Haze | It is not water thickness |
+| Sampler/mip state | Yes | Verified | The title's samplers, with the chosen anisotropy | Some water stages may be unmipped or point filtered |
 | Scene color before water | No shader contract | Verified absent | None | Required for conventional refraction |
 | Shader-readable scene depth | No | Verified absent | None | Bound depth testing is not a sampled thickness field |
 | Water-surface depth/thickness | No | Verified absent | None | Scene depth alone would usually describe seabed/opaque geometry |
-| World-space position | No | Verified absent | None | Projected position cannot replace it generally |
-| Sun/light direction | No pass-specific contract | Unknown | None | A guessed highlight could conflict with scene lighting |
+| World-space position | Not in the batch | Verified absent | None | The ripple coordinates are world-anchored, but are not a position |
 | Shoreline/material mask | No | Verified absent | None | Shore response exists in simulation but is not exposed as a material mask |
 | Motion vectors/history | No | Verified absent | None | No safe temporal water treatment |
 
@@ -356,17 +374,17 @@ incapable of them.
 
 ### Fog
 
-Fog is part of the Retail combiner contract. The optional shader uses the same
+Fog is part of the Retail combiner contract. The optional shaders use the same
 fog color and visibility rather than inventing a second distance system. This
 keeps distant water integrated with the scene, but fog cannot stand in for
 depth-dependent water absorption.
 
 ### Reflection and blending
 
-The Retail cube-reflection pass is distinct from the currently modified lit
-pass. All ocean passes use the title's ordering and blend state. Changing
-Retail alpha would change both appearance and how repeated layers accumulate,
-so the optional shader preserves it exactly.
+All ocean passes use the title's ordering and blend state, in either setting.
+Realistic changes the alpha that its lit, reflection and foam passes put into
+that blend. The lit and reflection alphas are paired so that hulls, mines and
+seabed below the surface stay as visible as in Retail.
 
 ### Wakes and disturbances
 
@@ -411,7 +429,7 @@ replacement would be a separate policy decision and is out of scope here.
 | Retail dot/cube reflection | Translates NV2A reflection stages | Implemented in Metal |
 | Metal anisotropy | Eligible linear, mipmapped stages only | Implemented |
 | Camera position between game steps | Render-only eye for the blended frames (`HIFPS_EYE`) | Implemented in shared game-side hook |
-| Optional Realistic pass-1 treatment | Separate marked fragment pipeline | Implemented, experimental, default-off |
+| Optional Realistic surface | Separate pipelines for all three marked passes | Implemented, experimental, default-off |
 | Distant-water reflection line | Private-depth gating of pass 2 overlap | Implemented in DX11 and Metal |
 
 Metal copies authoritative scene depth into a private
@@ -435,13 +453,9 @@ These are the safest next investigations:
 2. **Build same-execution A/B capture.** Alternate one isolated treatment
    within a single bounded run and pair adjacent stable frames. Separate runs
    drift too much for pixel comparison.
-3. **Re-evaluate pass-1 shaping.** Treat stage 0 as a water sample, not as the
-   complete sky reflection, and tune only after representative pass-isolated
-   evidence.
-4. **Prototype optional pass-2 shaping.** Pass 2 is now explicitly marked, so
-   the existing cube result can be adjusted with the title's own normal/view
-   basis.
-   Keep alpha, pass order, and fallback exact.
+3. **Re-evaluate pass-1 shaping.** *Done.* Its inputs are identified, and the
+   Realistic lit pass is built on them.
+4. **Prototype optional pass-2 shaping.** *Done*, together with pass 3.
 5. **Measure anisotropy on actual water stages.** Record which stages are
    linear and mipmapped before expecting a visible difference.
 
@@ -457,7 +471,7 @@ These effects are possible only after explicit resource ownership is designed:
   thickness;
 - depth-based absorption and shoreline intersection;
 - dedicated shoreline or foam material identity;
-- stable world-space position and lighting inputs;
+- stable world-space position;
 - temporal history and motion data; or
 - new procedural or replacement art.
 
@@ -509,43 +523,35 @@ The existing ABBA benchmark and its limits are documented in
 ## 10. Current evidence and limitations
 
 - Synthetic tests prove exact default-Retail behavior, marked-only optional
-  selection, frame-boundary activation, unmarked recovery, unsupported-state
-  fallback, Original rejection, and pipeline-failure fallback.
-- Bounded private runs prove that the explicit marker and optional pipeline
-  activate on the earlier lit-only runtime path without observed marker
-  rejection or unsupported marked-pass fallback in the exercised scene.
+  selection, frame-boundary activation, unmarked recovery, Original rejection,
+  the one-decision-per-view rule, and fallback for every checked part of the
+  pass layout and for each missing pipeline. They were checked against 28
+  deliberate breakages of the shaders and the gate, and caught all of them.
+- Private runs of a night battle and a scripted day mission drew every ocean
+  pass with the Realistic shaders, with no marker rejection and no fallback.
 - Source and synthetic tests prove the view, reflection-run, and foam-run
   lifecycle. A one-player Battle run confirmed it in real gameplay with zero
   rejection; split screen has no such evidence.
-- The controlled ABBA benchmark records a measurable whole-command-buffer
-  cost for the optional shader. It is not isolated fragment cost.
-- The user's hands-on assessment is that the current treatment looks almost
-  identical to Retail.
-- Separate bounded Retail and Realistic capture runs each completed a
-  four-frame sequence, but camera/scene phase drift means they are not
-  pixel-aligned A/B evidence. They must not be used to claim visual
-  improvement or equivalence.
-- Calm/storm, broad lighting, shoreline, split-screen, reflection, and
-  wake-heavy coverage remains incomplete.
+- On an Apple M5 at 2560x1920, the water passes of one recorded night
+  frame took 4.8 ms of GPU time at their fastest, against 3.7-3.8 ms for Retail. In
+  the game the ABBA benchmark measured 15% and 27% more mean GPU time per frame
+  in two runs. See [METAL_QUALITY.md](METAL_QUALITY.md).
+- Replaying recorded frames through both settings gave pixel-aligned pairs by
+  day and by night. The live frames looked the same as the replayed ones.
+- Nobody has judged it in motion yet, at the water line, in a storm, at sunset
+  or in split screen.
 
 ## 11. Open research questions
 
 1. Do split-screen runs report balanced view scopes, nonzero counts for all
    three passes, and zero rejection, as single-player runs already do?
-2. What is the precise channel role of the pass-1 stage-0 sample across every
-   animated water frame and weather state?
-3. Which pass-1 and pass-2 interpolants are stable semantic inputs across all
-   scenes and split-screen views?
-4. What complete state family does pass 3 use on Metal, and which alpha source
-   controls its final blend?
-5. Which water stages have usable mip chains and linear minification, making
+2. Do storms and sunsets use the same combiner setup as the scanned day and
+   night scenes? A different one would fall back to Retail and say so.
+3. Which water stages have usable mip chains and linear minification, making
    anisotropy relevant?
-6. How much of the near-Retail appearance is caused by conservative strength,
-   and how much is caused by the later unchanged reflection/foam passes?
-7. What same-execution capture point can freeze camera and title phase without
-   changing simulation behavior?
-8. Would a pass-2-only optional treatment produce a meaningful improvement
-   before any scene-color/depth contract is justified?
+4. Do the finer ripples or the glint shimmer in motion?
+5. Is refraction and depth-based colour worth its cost, given what the surface
+   alone already costs?
 
 ## 12. Code and documentation map
 
@@ -564,7 +570,9 @@ The existing ABBA benchmark and its limits are documented in
 - [`src/toolkit_patches/kernel/bw_backend_ext.h`](../src/toolkit_patches/kernel/bw_backend_ext.h):
   title-to-backend shader contract.
 - [`src/gpu/bw_metal_backend.m`](../src/gpu/bw_metal_backend.m): Retail Metal
-  translation, optional fragment entry, fallback, and benchmark.
+  translation, the water gate and its fallback, and the benchmark.
+- [`src/gpu/bw_metal_shaders.metal`](../src/gpu/bw_metal_shaders.metal): the
+  Retail combiner shader and the three Realistic water shaders.
 - [`src/gpu/bw_rc_hlsl.c`](../src/gpu/bw_rc_hlsl.c): DX11 reference
   translation for NV2A texture stages and register combiners.
 - [`src/gpu/bw_d3d11.c`](../src/gpu/bw_d3d11.c): Retail reflection reference
