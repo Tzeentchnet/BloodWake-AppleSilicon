@@ -40,6 +40,13 @@ target_compile_options(hook_ocean PRIVATE -ffunction-sections -fdata-sections
     -ffp-contract=off -frounding-math -UNDEBUG)
 target_link_options(hook_ocean PRIVATE -Wl,-dead_strip)
 
+# Includes the high-frame-rate hooks, and links the ocean walk that uses them.
+add_executable(hook_hifps_eye test_hifps_eye.c "${BW_SRC}/bw_visextra_hooks.c")
+target_include_directories(hook_hifps_eye PRIVATE "${BW_SRC}")
+target_compile_options(hook_hifps_eye PRIVATE -ffunction-sections -fdata-sections -UNDEBUG)
+target_link_options(hook_hifps_eye PRIVATE -Wl,-dead_strip)
+target_link_libraries(hook_hifps_eye PRIVATE "${CORE_GRAPHICS}")
+
 add_executable(hook_mission_files test_mission_files.c)
 target_include_directories(hook_mission_files PRIVATE "${BW_SRC}")
 target_compile_options(hook_mission_files PRIVATE -ffunction-sections -fdata-sections -UNDEBUG)
@@ -56,4 +63,5 @@ add_test(NAME hooks-marker-dispatch COMMAND hook_markers)
 add_test(NAME hooks-ocean-marker-boundary COMMAND hook_integration ocean-marker)
 add_test(NAME hooks-water-pass-boundaries COMMAND hook_integration water-boundaries)
 add_test(NAME hooks-ocean-fenv-and-fallback COMMAND hook_ocean)
+add_test(NAME hooks-hifps-eye COMMAND hook_hifps_eye)
 add_test(NAME hooks-mission-file-case COMMAND hook_mission_files)

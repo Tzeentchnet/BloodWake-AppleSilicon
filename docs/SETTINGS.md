@@ -120,6 +120,10 @@ its own 30 steps a second, so its speed does not change:
 Match my display uses the main display's refresh rate, or 120 if macOS does
 not report one.
 
+The frames drawn between the game's steps also light the scene from the
+camera's current position, so reflections and highlights on the water move as
+smoothly as the camera. `BW_FIX=-HIFPS_EYE` turns that off.
+
 ## Graphics
 
 All of these are Remastered settings.

@@ -25,7 +25,7 @@ been formally compared with a real Xbox, and gamepads do not work.
 | F1 settings panel | Works. Settings that do nothing on a Mac are [greyed out with a reason](SETTINGS.md#settings-that-do-nothing-on-a-mac). |
 | Keyboard and mouse | Work in builds with the keyboard hook, which is off by default |
 | Sound | Runs through CoreAudio, with both programs of the Xbox sound chip. No one has yet confirmed how it sounds. |
-| Game bug fixes | All 42 upstream changes are registered and the game-side ones are built. Two depend on widescreen and others on DirectX 11; see [EDITIONS.md](EDITIONS.md). |
+| Game bug fixes | All 43 upstream changes are registered and the game-side ones are built. Two depend on widescreen and others on DirectX 11; see [EDITIONS.md](EDITIONS.md). |
 | Realistic water | Experimental and off by default. Covers only the sea's base layer, and looks almost the same as Retail. |
 
 Three things need switching on: the keyboard hook, the mouse, and the

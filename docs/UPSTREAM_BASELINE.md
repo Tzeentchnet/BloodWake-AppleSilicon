@@ -6,11 +6,17 @@ from the pinned `xboxrecomp` toolkit revision documented in
 `UPSTREAM_ISSUES.md`.
 
 The recorded Blood Wake upstream commit is
-`e631edddfe56d22344e9f696923aeb6d78a9e7ba`. Its `src/bw_fixes.def` is
-byte-identical to this branch and contains 42 registered changes. Original
-keeps every registered change disabled. Remastered initializes every applicable
-entry from the registry's explicit default and then applies strict `BW_FIX`
-overrides.
+`e631edddfe56d22344e9f696923aeb6d78a9e7ba`, whose `src/bw_fixes.def` registers
+42 changes. This branch holds those 42 byte for byte, plus the changes ported
+on their own from newer commits, listed under `ported_fixes` in the manifest:
+
+| Change | From | Why alone |
+| --- | --- | --- |
+| `HIFPS_EYE` | `6292340705d9b863351a45ba160174a346a81688` (0.3.3) | It corrects the sea's highlights and reflections between game steps on every renderer. The other commits since the baseline have not been reviewed. |
+
+That makes 43. Original keeps every registered change disabled. Remastered
+initializes every applicable entry from the registry's explicit default and
+then applies strict `BW_FIX` overrides.
 
 Run the offline report from the repository root:
 
@@ -18,11 +24,11 @@ Run the offline report from the repository root:
 python3 tools/check_upstream_parity.py
 ```
 
-The check needs no network access. It always verifies the recorded registry
-hash and count, every settings-to-fix reference, and the native CMake source
-wiring. If the recorded upstream commit is present in the local Git object
-database, it also compares the upstream registry bytes and reports branch
-divergence:
+The check needs no network access. It verifies each ported entry against its
+own hash and sets it aside, then verifies the hash and count of the rest, every
+settings-to-fix reference, and the native CMake source wiring. If the recorded
+upstream commits are present in the local Git object database, it also compares
+the upstream bytes and reports branch divergence:
 
 ```sh
 python3 tools/check_upstream_parity.py --require-upstream
@@ -30,7 +36,8 @@ python3 tools/check_upstream_parity.py --require-upstream
 
 ## Classified upstream-only commits
 
-Two commits after the branch's merge base are not merged:
+Two commits between the branch's merge base and the recorded commit are not
+merged:
 
 - `6a4f115efa32286b9b73b681939e60754185daf4` adds a one-time Windows/DX11
   shader warm-up during installation.
@@ -60,6 +67,9 @@ The remaining entries change the game's logic or the sound path and are shared
 with the Windows build. [SETTINGS.md](SETTINGS.md) describes each one as the
 player sees it.
 
+To port one change alone, copy its registry entry and comment unchanged and add
+it to `ported_fixes`; remove it from there when the baseline passes its commit.
+
 When upstream changes, update the manifest only after reviewing the commit
 range, matching every registry/settings/build-wiring change, running the
 parity and support-port tests, and documenting any deliberately unported
@@ -81,9 +91,9 @@ references cannot be followed:
 [toolkit](https://github.com/sp00nznet/xboxrecomp/tree/343b6d8901723b37ce568b2418c5df4e1fe1d223/docs/technical).
 
 The comments are left as they are, so that upstream changes still merge
-cleanly and `src/bw_fixes.def` stays byte-identical. The reason for each
-toolkit patch is recorded here: in the comment above its `bw_carried_patch`
-line in [`CMakeLists.txt`](../CMakeLists.txt) and in the `.diff` beside the
+cleanly and the entries of `src/bw_fixes.def` stay byte-identical. The reason
+for each toolkit patch is recorded here: in the comment above its
+`bw_carried_patch` line in [`CMakeLists.txt`](../CMakeLists.txt) and in the `.diff` beside the
 patched file. Fixes to the translator are described in
 [`tools/xbr_patches.py`](../tools/xbr_patches.py).
 

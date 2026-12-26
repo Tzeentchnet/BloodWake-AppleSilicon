@@ -7,6 +7,13 @@
     "fix_registry_sha256": "26745410cb8ee0156ea4568fab7b4d950cd847f564d34cae97d25046ad38d76a",
     "fix_count": 42
   },
+  "ported_fixes": [
+    {
+      "name": "HIFPS_EYE",
+      "commit": "6292340705d9b863351a45ba160174a346a81688",
+      "entry_sha256": "8bef07b17c616c2a0996fc6942d58d422d4a7f979e03337fa7524b4a8161a3c5"
+    }
+  ],
   "native_fix_sources": [
     "src/bw_edition.c",
     "src/bw_settings.c",

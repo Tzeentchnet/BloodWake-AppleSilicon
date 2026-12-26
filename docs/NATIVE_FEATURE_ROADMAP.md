@@ -244,10 +244,11 @@ recorded 186,893 scopes for each pass with zero rejection; see
 
 ## Upstream parity
 
-The local registry is byte-identical to recorded upstream commit `e631edd` and
-contains all 42 changes. Original initializes all of them off; Remastered uses
-each explicit registry default. The two unmerged upstream commits are
-Windows/DX11 install-time shader warm-up work, not gameplay fixes. Run:
+The local registry holds the 42 changes of recorded upstream commit `e631edd`,
+byte for byte, and one newer change, `HIFPS_EYE`. Original initializes all of
+them off; Remastered uses each explicit registry default. The two unmerged
+upstream commits are Windows/DX11 install-time shader warm-up work, not gameplay
+fixes. Run:
 
 ```sh
 python3 tools/check_upstream_parity.py --require-upstream

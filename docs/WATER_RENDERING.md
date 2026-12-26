@@ -83,6 +83,15 @@ current water states. Its slower diagnostic mode temporarily blends the
 height field and clock, then restores the water object, patch cache, and clock
 byte-for-byte before simulation resumes.
 
+The camera position is blended too (`HIFPS_EYE`, ported from upstream). The
+frames between game steps used to draw with a blended camera but light the sea
+from the last step's camera position, so highlights and reflections jumped 30
+times a second. The eye is now written for the frame and put back after it.
+Rain, lightning and the ocean's tile choice keep state of their own and still
+read the step's eye. `BW_HIFPS_EYE=0` turns it off, and `BW_HIFPS_LOG=1` counts
+the blended eyes. In a night battle and a day mission every blended eye was
+kept, with none overwritten by the frame.
+
 This is an important precedent for future work: rendering may interpolate a
 read-only view of simulation state, but the next game step must observe the
 same state it would have observed without the extra frame.
@@ -401,6 +410,7 @@ replacement would be a separate policy decision and is out of scope here.
 | Distant wake foam | Rebuilds lower mip alpha for pass 3 | Implemented in shared game-side hook |
 | Retail dot/cube reflection | Translates NV2A reflection stages | Implemented in Metal |
 | Metal anisotropy | Eligible linear, mipmapped stages only | Implemented |
+| Camera position between game steps | Render-only eye for the blended frames (`HIFPS_EYE`) | Implemented in shared game-side hook |
 | Optional Realistic pass-1 treatment | Separate marked fragment pipeline | Implemented, experimental, default-off |
 | Distant-water reflection line | Private-depth gating of pass 2 overlap | Implemented in DX11 and Metal |
 

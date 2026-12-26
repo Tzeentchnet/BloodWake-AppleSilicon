@@ -334,7 +334,7 @@ static int test_fix_registry(void)
     char err[256];
     int kind_counts[BW_FIXKIND_RUNTIME + 1] = { 0 };
 
-    CHECK(BW_FIX_COUNT == 42);
+    CHECK(BW_FIX_COUNT == 43);
     CHECK(setenv("BW_EDITION", "original", 1) == 0);
     CHECK(setenv("BW_FIX", "all", 1) == 0);
     CHECK(bw_edition_init(err, sizeof err) == 0);

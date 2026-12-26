@@ -38,6 +38,16 @@ def _registry_entries(text):
     ]
 
 
+def _registry_block(text, name):
+    """Return one fix's entry with the section comment directly above it."""
+    match = re.search(
+        r"(?:^/\*(?:(?!\*/).)*\*/\n)?^BW_FIX\(" + re.escape(name) + r",.*?\"\)\n",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    return match.group(0) if match else None
+
+
 def _without_c_comments(text):
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     return re.sub(r"//[^\n]*", "", text)
@@ -58,14 +68,38 @@ def check(root=ROOT, manifest_path=DEFAULT_MANIFEST, require_upstream=False):
     names = [entry["name"] for entry in entries]
     duplicate_names = sorted({name for name in names if names.count(name) > 1})
 
-    if _sha256(registry_bytes) != upstream["fix_registry_sha256"]:
+    # Fixes taken from a newer upstream commit than the recorded baseline are
+    # checked on their own, then set aside: the rest must still be the baseline.
+    ported = manifest.get("ported_fixes", [])
+    baseline_text = registry_text
+    for item in ported:
+        block = _registry_block(registry_text, item["name"])
+        if block is None:
+            errors.append(f"ported fix {item['name']} is not in the registry")
+            continue
+        baseline_text = baseline_text.replace(block, "", 1)
+        if _sha256(block.encode("utf-8")) != item["entry_sha256"]:
+            errors.append(f"ported fix {item['name']} differs from its recorded entry")
+        shown = _git(root, "show", f"{item['commit']}:{upstream['fix_registry_path']}")
+        if shown.returncode == 0:
+            if _registry_block(shown.stdout.decode("utf-8"), item["name"]) != block:
+                errors.append(
+                    f"ported fix {item['name']} differs from upstream {item['commit'][:12]}"
+                )
+        elif require_upstream:
+            errors.append(
+                f"upstream commit {item['commit']} for ported fix {item['name']} "
+                "is not in the local object database"
+            )
+    baseline_bytes = baseline_text.encode("utf-8")
+
+    if _sha256(baseline_bytes) != upstream["fix_registry_sha256"]:
         errors.append(
             f"{upstream['fix_registry_path']} does not match the recorded upstream hash"
         )
-    if len(entries) != upstream["fix_count"]:
-        errors.append(
-            f"fix registry has {len(entries)} entries; expected {upstream['fix_count']}"
-        )
+    expected_count = upstream["fix_count"] + len(ported)
+    if len(entries) != expected_count:
+        errors.append(f"fix registry has {len(entries)} entries; expected {expected_count}")
     if duplicate_names:
         errors.append(f"duplicate fix IDs: {', '.join(duplicate_names)}")
 
@@ -104,7 +138,7 @@ def check(root=ROOT, manifest_path=DEFAULT_MANIFEST, require_upstream=False):
             upstream_registry_sha256 = _sha256(shown.stdout)
             if upstream_registry_sha256 != upstream["fix_registry_sha256"]:
                 errors.append("recorded upstream commit's fix registry differs from the manifest")
-            if shown.stdout != registry_bytes:
+            if shown.stdout != baseline_bytes:
                 errors.append("local fix registry differs from the recorded upstream commit")
 
         divergence = _git(root, "rev-list", "--left-right", "--count", f"HEAD...{upstream_commit}")
@@ -144,7 +178,9 @@ def check(root=ROOT, manifest_path=DEFAULT_MANIFEST, require_upstream=False):
         "registry": {
             "path": upstream["fix_registry_path"],
             "sha256": _sha256(registry_bytes),
+            "baseline_sha256": _sha256(baseline_bytes),
             "entry_count": len(entries),
+            "ported_fixes": [item["name"] for item in ported],
             "kind_counts": kind_counts,
         },
         "settings_fix_references": setting_fixes,
@@ -165,9 +201,11 @@ def _print_human(result):
     registry = result["registry"]
     if result["ok"]:
         print(
-            f"[OK] {registry['entry_count']} fixes match "
-            f"{registry['sha256'][:12]} ({registry['path']})"
+            f"[OK] {registry['entry_count'] - len(registry['ported_fixes'])} fixes match "
+            f"{registry['baseline_sha256'][:12]} ({registry['path']})"
         )
+        for name in registry["ported_fixes"]:
+            print(f"[OK] {name} matches the newer upstream commit it was ported from")
         print(
             f"[OK] {len(result['settings_fix_references'])} settings fix references "
             "resolve to the registry"
