@@ -39,9 +39,9 @@ doesn't match ours; 6 build failed; 7 disk space or I/O.
 
 Needs: Python 3.13 (3.10+ runs; the fingerprints were made with 3.13) and
 capstone 5.0.9. A full build also needs CMake 3.20+ and either Visual Studio
-2022 with the C++ workload or, on Apple Silicon, Xcode Command Line Tools,
-SDL2 and OpenSSL. Allow about 2.6 GB free and an internet connection for the
-toolkit unless --toolkit is given. Paths with spaces are fine.
+2022 with the C++ workload or, on Apple Silicon, Xcode Command Line Tools and
+SDL2. Allow about 2.6 GB free and an internet connection for the toolkit unless
+--toolkit is given. Paths with spaces are fine.
 """
 import argparse
 import datetime as _dt
@@ -693,7 +693,8 @@ def run_pipeline(repo, tk, xbe, gen, work, prog):
             state["step"], time.time() - state["t0"]))
 
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
-    prog("pipeline", 0, "translating the game's code (about 10 minutes)")
+    prog("pipeline", 0, "translating the game's code (%s)"
+         % ("a few minutes" if sys.platform == "darwin" else "about 10 minutes"))
     t0 = time.time()
     rc = run_logged(cmd, log, cwd=repo, env=env, on_line=on_line, tick=tick)
     if rc != 0 or not glob.glob(os.path.join(gen, "*.c")):

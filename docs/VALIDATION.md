@@ -590,8 +590,8 @@ passes. See [WATER_RENDERING.md](WATER_RENDERING.md).
 
 ## Running the regression suites
 
-None of these need your disc or any game files. You need CMake, SDL2, OpenSSL
-and the pinned toolkit in `build/xboxrecomp`, with `CMAKE_PREFIX_PATH` set as in
+None of these need your disc or any game files. You need CMake, SDL2 and the
+pinned toolkit in `build/xboxrecomp`, with `CMAKE_PREFIX_PATH` set as in
 [BUILDING.md](BUILDING.md#1-install-the-tools).
 
 Build and run one native suite, here the Metal backend:

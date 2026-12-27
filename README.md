@@ -36,7 +36,6 @@ This is a development build, not a finished release.
 - Xcode Command Line Tools
 - CMake 3.20 or newer
 - SDL2 2.0.14 or newer
-- OpenSSL 3
 - Python 3.13 and Git
 - About 2.6 GB of free space
 - Your own North American retail Blood Wake disc image or extracted disc
@@ -66,10 +65,10 @@ build/venv/bin/python tools/build_from_disc.py \
 
 Build the game. `BW_EXPERIMENTAL_MACOS_KEYBOARD_HOOK=ON` is required: a build
 without it starts, but nothing can control it. The first line tells CMake where
-Homebrew keeps SDL2 and OpenSSL:
+Homebrew keeps SDL2:
 
 ```sh
-export CMAKE_PREFIX_PATH="$(brew --prefix sdl2):$(brew --prefix openssl@3)"
+export CMAKE_PREFIX_PATH="$(brew --prefix sdl2)"
 
 cmake -S . -B build/bloodwake-macos \
   -DCMAKE_BUILD_TYPE=Release \

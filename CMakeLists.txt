@@ -89,6 +89,8 @@ endif()
 if(APPLE)
     find_package(SDL2 2.0.14 REQUIRED)
     set(XBOXRECOMP_BUILD_D3D8 OFF)
+    # The toolkit links OpenSSL here without using it; see the file.
+    list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/macos_modules")
     add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 else()
     # Preserve the upstream Windows toolkit and all of its runtime libraries.

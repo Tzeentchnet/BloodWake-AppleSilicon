@@ -16,15 +16,14 @@ start the game from Terminal, and change settings with F1 or the
 | Xcode Command Line Tools | current | `xcode-select --install`. The full Xcode is optional; see [Metal shaders](#metal-shaders). |
 | CMake | 3.20 or newer | |
 | SDL2 | 2.0.14 or newer | Window, keyboard, mouse and sound output |
-| OpenSSL | 3 | |
 | Python | 3.13 | 3.10 or newer runs, but the published fingerprints were made with 3.13. |
 | capstone | exactly 5.0.9 | `pip install capstone==5.0.9`. The other packages in `tools/requirements.txt` are not needed for this build. |
 
-CMake must be able to find SDL2 and OpenSSL. With Homebrew, run this in each
+CMake must be able to find SDL2. With Homebrew, run this in each
 new Terminal window before configuring:
 
 ```sh
-export CMAKE_PREFIX_PATH="$(brew --prefix sdl2):$(brew --prefix openssl@3)"
+export CMAKE_PREFIX_PATH="$(brew --prefix sdl2)"
 ```
 
 Turn on the commit guard in your clone. It stops game files and generated code
@@ -192,7 +191,7 @@ If you set `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, those replace `~/.config` and
 | `RECOMP_AC97_READY is managed by BW_MACOS_AUDIO` | Unset `RECOMP_AC97_READY`. Use `BW_MACOS_AUDIO=0` or `1` instead. |
 | The game stops at startup because no sound device opened | Connect an output that accepts 48 kHz stereo, or start with `BW_MACOS_AUDIO=0` to play without sound. |
 | `cannot open default.xbe under BW_GAME_DIR` | Point `BW_GAME_DIR` at the folder that contains `default.xbe`. |
-| `Could NOT find OpenSSL` or SDL2 | Set `CMAKE_PREFIX_PATH` as shown in [step 1](#1-install-the-tools) and configure again. |
+| `Could not find a package configuration file provided by "SDL2"` | Set `CMAKE_PREFIX_PATH` as shown in [step 1](#1-install-the-tools) and configure again. |
 | CMake's first compiler test fails to link | Your default SDK may be newer than your linker. Pick an older installed one, for example `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. See the [toolchain note](UPSTREAM_ISSUES.md#local-toolchain-note). |
 | `input source does not match the generated-code fingerprint` | The game was prepared with an older toolkit. [Prepare it again](#3-prepare-the-game). |
 | `Carried patch for ... changed` | The toolkit is not at the pinned commit. Repeat step 2. |
