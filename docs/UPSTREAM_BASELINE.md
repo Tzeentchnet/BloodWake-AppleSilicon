@@ -50,7 +50,7 @@ feature. The DX11 shader-cache workflow must not be run against the native
 Metal build, which has its own optional warm-up; see
 [METAL_PIPELINE_ARTIFACT.md](METAL_PIPELINE_ARTIFACT.md). The generic rule that an optional
 cache/install-record rewrite must not invalidate a successful installation
-should be retained by any future native installer.
+applies to the macOS installer too. It has no such rewrite today.
 
 Matching the registry does not mean every entry works on Metal. Renderer
 entries need a Metal implementation of their own:

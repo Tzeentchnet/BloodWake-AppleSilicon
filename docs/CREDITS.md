@@ -12,8 +12,9 @@ If Microsoft ever re-releases Blood Wake, play that version and support it.
 - **[xemu](https://xemu.app)** ([source](https://github.com/xemu-project/xemu)), the Xbox emulator: its MCPX DSP56300 interpreter runs the Xbox sound chip's own programs (echo and 3D sound) in `src/xemu_dsp/` (GPL-2.0-or-later), and its MCPX APU code reaches this port by way of xboxrecomp (LGPL-2.1-or-later). Copyright espes, Jannik Vogel, Matt Borgerson and the xemu contributors.
 - **Hatari** and the **ARAnyM** developer team (Thomas Huth among them), whose DSP56001 emulation xemu's DSP interpreter was adapted from.
 - **[Capstone](https://github.com/capstone-engine/capstone)** (the x86 disassembler) and **[pefile](https://github.com/erocarrera/pefile)**, used by the toolkit's pipeline.
-- **Xcode**, **Metal**, **AppKit**, **CoreAudio**, **SDL2**, **OpenSSL**,
-  **Python**, and **CMake**, which support the Apple Silicon build. The
+- **Xcode**, **Metal**, **AppKit**, **CoreAudio**, **SDL2**, **Python**
+  (in the installer, [python-build-standalone](https://github.com/astral-sh/python-build-standalone)'s
+  build of it), and **CMake**, which support the Apple Silicon build. The
   inherited Direct3D and Windows paths remain credited through the upstream
   project.
 

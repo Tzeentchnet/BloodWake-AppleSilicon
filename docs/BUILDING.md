@@ -1,12 +1,57 @@
 # Building on Apple Silicon
 
-This page explains the [quick start](../README.md#quick-start) step by step.
-Everything happens on your own Mac: your disc's files, the C code generated
-from them and the program you build never leave it.
+There are two ways to get the game running: [the installer](#the-installer), or
+the steps after it, which explain the [quick start](../README.md#quick-start) and
+suit changing the code. Either way everything happens on your own Mac: your
+disc's files, the C code generated from them and the program you build never
+leave it.
 
-There is no macOS installer or launcher. You build with the commands below,
-start the game from Terminal, and change settings with F1 or the
-[settings file](SETTINGS.md).
+## The installer
+
+**Blood Wake Setup**, from
+[Releases](https://github.com/Tzeentchnet/BloodWake-AppleSilicon/releases), is a
+window over `installer/macos/setup.sh`. You can run that script from a clone
+instead, which also avoids macOS's warning about an unverified app:
+
+```sh
+installer/macos/setup.sh --own-the-game --disc "/path/to/your/disc.iso"
+```
+
+It needs Apple's Command Line Tools and nothing else. It downloads fixed versions
+of Python, CMake, capstone, SDL2 and the toolkit (about 90 MB), checks each
+against a SHA-256, and runs steps 2 to 4 below. It does not use Homebrew.
+
+| What | Where |
+| --- | --- |
+| The two apps | `/Applications`, or `~/Applications` if you cannot write there |
+| The game's files, the source and the build tools, about 2.2 GB | `~/Library/Application Support/Blood Wake Recomp` |
+| Messages from the last two runs | `run/original` and `run/remastered` in that folder |
+| Saves and settings | [As for any build](#where-your-files-are), and shared with it |
+
+- **Editions.** Each app always starts its own edition, so F1's Edition setting
+  has no effect in them. The mouse is off until you turn it on in F1.
+- **Updating.** Open a newer Setup and click **Update**, or run the script without
+  `--disc`. It builds again from the copy already installed.
+- **Uninstalling.** Click **Uninstall**, or run
+  `installer/macos/setup.sh --uninstall`. Saves, settings and your disc image are
+  kept.
+- **If the game stops with an error**, the app shows the last messages and can
+  open the log.
+
+`--app-dir`, `--data-dir` and `--jobs` change where things go and how many
+compilers run; `--help` explains them.
+
+### Making a release
+
+```sh
+python3 installer/macos/build_setup.py
+```
+
+This puts the repository's tracked files into Blood Wake Setup and writes a disk
+image to `installer/out`. It refuses uncommitted changes and anything that must
+never ship. The version is `VERSION` in `installer/macos/mac_setup.py`; tag
+releases `mac-v<version>`, because the plain `v` tags are upstream's. The app is
+signed "ad hoc", so people who download it have to allow it in System Settings.
 
 ## 1. Install the tools
 

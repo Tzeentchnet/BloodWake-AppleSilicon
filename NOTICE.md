@@ -19,7 +19,7 @@ Downloaded or installed for the build, not part of this repository:
 |---|---|
 | [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) at the pinned commit (the static recompiler and its runtime), which has its own third-party notices | MIT, with LGPL-2.1-or-later parts (its `NOTICE` and `LICENSES/`) |
 | SDL2 (window, input and sound output) | zlib |
-| OpenSSL 3 (cryptography used by the runtime) | Apache-2.0 |
+| CMake, and the [python-build-standalone](https://github.com/astral-sh/python-build-standalone) build of Python, when the macOS installer is used | BSD-3-Clause; PSF-2.0 and the licences of the libraries it includes |
 | Python packages from `tools/requirements.txt` (capstone, pefile and others) | their own licences |
 
 Apple's compiler, macOS SDK, Metal, AppKit and CoreAudio are used through the tools you install; nothing of theirs is copied here. The same goes for the Microsoft tools and libraries used by the inherited Windows sources.

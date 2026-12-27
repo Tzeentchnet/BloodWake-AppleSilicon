@@ -2,7 +2,7 @@
 
 Thanks for wanting to help. Bug reports, test results and fixes to our own code are all welcome.
 
-This fork is about Blood Wake on Apple Silicon. Problems with the Windows version, its launcher or its installer belong in [Blood Wake Recomp](https://github.com/minimalice92/bloodwake-recomp). Before reporting something, check [what works today](docs/CURRENT_STATUS.md) and [which settings have no effect on a Mac](docs/SETTINGS.md#settings-that-do-nothing-on-a-mac).
+This fork is about Blood Wake on Apple Silicon. Problems with the Windows version, its launcher or its installer (`installer/BloodWakeRecomp.iss`, not `installer/macos/`) belong in [Blood Wake Recomp](https://github.com/minimalice92/bloodwake-recomp). Before reporting something, check [what works today](docs/CURRENT_STATUS.md) and [which settings have no effect on a Mac](docs/SETTINGS.md#settings-that-do-nothing-on-a-mac).
 
 ## Issues
 - **Welcome:** build problems, crashes, incorrect rendering or audio, settings

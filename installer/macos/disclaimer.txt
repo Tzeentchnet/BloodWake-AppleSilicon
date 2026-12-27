@@ -1,0 +1,15 @@
+Blood Wake Recomp for Apple Silicon is an unofficial, non-commercial fan project. It lets a person who owns Blood Wake (Xbox, 2001) play their own copy on a Mac. It is a development build: most missions are untested, and gamepads and widescreen do not work yet.
+
+It is not affiliated with, endorsed by or connected to Microsoft, Xbox Game Studios or Stormfront Studios. "Blood Wake", "Xbox" and "Microsoft" are trademarks of their owners, used here only to say what this project works with.
+
+WHAT THIS INCLUDES
+Only this project's own source code and scripts, and open-source parts under their own licences. There is nothing from Blood Wake in it. The game is built on this Mac from your copy, which is first checked against published fingerprints. Only an unmodified North American retail copy works.
+
+WHAT YOU NEED TO DO
+You must own a retail copy of Blood Wake and have made this copy yourself, from your own disc. Whether you may make a personal copy differs from country to country; that is yours to check. Don't share the files this makes. They contain the game, or are made from it, and it belongs to its rights holders.
+
+WHAT IT DOWNLOADS
+Python, CMake, capstone, SDL2 and the xboxrecomp toolkit, about 90 MB, from their official sources. Each is checked against a fixed SHA-256 before it is used. Nothing about you, your Mac or your copy of the game is sent anywhere.
+
+NO WARRANTY
+This software is provided as is, without any warranty.

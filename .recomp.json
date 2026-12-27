@@ -29,5 +29,5 @@
       "url": "https://github.com/minimalice92/bloodwake-recomp"
     }
   ],
-  "notes": "The arm64 development build boots the supported North American retail release. Menus and gameplay work with the keyboard in the Original and Remastered editions, and Remastered can run above 30 FPS. It includes an experimental redrawn sea, off by default. Gamepads and widescreen do not work yet, and most missions are untested."
+  "notes": "An installer on the Releases page builds the game on the player's Mac from their own disc copy. The arm64 development build boots the supported North American retail release. Menus and gameplay work with the keyboard in the Original and Remastered editions, and Remastered can run above 30 FPS. It includes an experimental redrawn sea, off by default. Gamepads and widescreen do not work yet, and most missions are untested."
 }

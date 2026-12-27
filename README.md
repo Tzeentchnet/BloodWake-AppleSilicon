@@ -30,7 +30,32 @@ This is a development build, not a finished release.
 
 [CURRENT_STATUS.md](docs/CURRENT_STATUS.md) has the details and the evidence.
 
-## Requirements
+## Install
+
+You need:
+
+- An Apple Silicon Mac with macOS 13 or newer. Only macOS 27 has been tested.
+- Your own North American retail Blood Wake disc image or extracted disc
+- About 3.4 GB of free space and an internet connection
+
+1. Download the disk image from
+   [Releases](https://github.com/Tzeentchnet/BloodWake-AppleSilicon/releases)
+   and open **Blood Wake Setup** in it.
+2. macOS will say it could not verify the app, because this project has no paid
+   Apple Developer ID. Click **Done**, open **System Settings > Privacy &
+   Security**, and click **Open Anyway** next to Blood Wake Setup.
+3. Choose your copy of the game and click **Install**. If Apple's Command Line
+   Tools are missing, Setup asks macOS to install them first.
+
+Setup contains no part of the game. It checks your copy, builds the game on your
+Mac (2 minutes on an Apple M5 with a fast connection), and puts two apps in
+Applications: **Blood Wake**, the game as it shipped, and **Blood Wake
+Remastered**. The same app updates and uninstalls. [BUILDING.md](docs/BUILDING.md#the-installer) says what it puts where
+and how to run it from Terminal instead.
+
+The rest of this page builds the game by hand, which suits changing the code.
+
+## Requirements for building by hand
 
 - An Apple Silicon Mac
 - Xcode Command Line Tools
@@ -127,7 +152,7 @@ cannot click on them.
 
 **Play and build**
 
-- [Building](docs/BUILDING.md): build steps, options and troubleshooting
+- [Building](docs/BUILDING.md): the installer, build steps, options and troubleshooting
 - [Settings](docs/SETTINGS.md): every setting, and whether it works on Metal
 - [Editions](docs/EDITIONS.md): what Original and Remastered do on a Mac
 

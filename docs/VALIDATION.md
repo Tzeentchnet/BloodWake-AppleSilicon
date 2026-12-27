@@ -632,6 +632,11 @@ abort before it starts, because SDL2 cannot find SDL3. Set
 `DYLD_LIBRARY_PATH="$(brew --prefix sdl3)/lib"` and start the test program
 directly from that shell. `ctest` and `env` may drop the variable.
 
+`input_integration` needs Homebrew's SDL2, which is a layer over SDL3. With SDL2
+itself, which the installer builds, its `input_mouse_gameplay` case fails,
+because SDL2's dummy video driver cannot capture the mouse. SDL2's real macOS
+driver can.
+
 For a toolkit checkout elsewhere, add `-DXBOXRECOMP_DIR=/path/to/xboxrecomp`
 when configuring. The input tests use virtual controllers and skip when a
 physical controller is connected. The `mmio_host` counterexamples pass when they

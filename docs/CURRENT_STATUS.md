@@ -17,6 +17,7 @@ been formally compared with a real Xbox, and gamepads do not work.
 
 | Area | State |
 | --- | --- |
+| Installer | [Blood Wake Setup](BUILDING.md#the-installer) builds the game from your disc copy and makes two apps. Installing, updating, repairing, stopping and uninstalling were tested on one Mac. |
 | Boot, menus, gameplay | Confirmed by hands-on play in a keyboard-enabled build |
 | Metal renderer | Covers the game's graphics states seen so far. An unsupported state stops the game with a message. |
 | Resolution | Draws at window resolution, up to 2560x1920 in the runs measured |
@@ -28,9 +29,10 @@ been formally compared with a real Xbox, and gamepads do not work.
 | Game bug fixes | All 43 upstream changes are registered and the game-side ones are built. Two depend on widescreen and others on DirectX 11; see [EDITIONS.md](EDITIONS.md). |
 | Realistic water | Experimental and off by default. Redraws the sea's surface, reflections and foam. Seen in a night battle and one day mission; not yet judged in motion. |
 
-Three things need switching on: the keyboard hook, the mouse, and the
-approximation of the Xbox's quincunx anti-aliasing filter. The
-[README](../README.md#quick-start) shows how.
+In a build made by hand, three things need switching on: the keyboard hook, the
+mouse, and the approximation of the Xbox's quincunx anti-aliasing filter. The
+[README](../README.md#quick-start) shows how. The installer's apps switch on the
+first and last.
 
 ## What does not work yet
 
@@ -52,7 +54,9 @@ approximation of the Xbox's quincunx anti-aliasing filter. The
 - Behaviour when the window loses focus or a device disconnects during play.
   Only simulated tests exist.
 - The quincunx approximation against real Xbox output
-- Any Mac other than an Apple M5
+- Any Mac other than an Apple M5, or any macOS older than 27
+- The installer on a Mac that has never had developer tools, or as a download
+  that macOS blocks until you allow it
 - The Windows build since the Apple Silicon changes
 
 ## Known problems
@@ -80,8 +84,9 @@ The first three are described in
 All of these passed between 2026-12-24 and 2026-12-26, on an Apple M5 in new
 Release builds. The Metal, window and F1 panel, support, hook, host and Python
 suites were repeated on 2026-12-26, after the water and vertex program changes,
-and the GPU capture suite after the second. The rest were built with the macOS
-26.5 SDK:
+and the GPU capture suite after the second. The window, input, host and Python
+suites were repeated once more after the installer was added. The rest were
+built with the macOS 26.5 SDK:
 
 | Suite | Passed |
 | --- | --- |
@@ -98,7 +103,7 @@ and the GPU capture suite after the second. The rest were built with the macOS
 | Sound output | 6 |
 | Metal MSAA capability and smoke, Metal smoke | 2, 2 and 1 |
 | **Native total** | **574** |
-| Python, including 66 for the diagnostic runner | 151 |
+| Python, including 66 for the diagnostic runner and 15 for the installer | 166 |
 
 Of the sanitizer checks recorded in [VALIDATION.md](VALIDATION.md), only the
 sound one was repeated then. The 100-run sound stress test was not. These suites use
