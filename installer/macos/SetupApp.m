@@ -185,6 +185,7 @@ static BOOL write_icon(NSString *path, int pixels)
             : @"This builds the game on your Mac from your own North American Xbox copy. Choose the disc image, or a "
               @"folder with the disc's files. It needs about 3.4 GB of space and an internet connection.";
     _disc.stringValue = _path ? [_path stringByAbbreviatingWithTildeInPath]
+                      : _finished && _removing ? @"removed"
                       : _installed ? @"the one already installed" : @"none chosen";
     _disc.textColor = _path || _installed ? [NSColor labelColor] : [NSColor secondaryLabelColor];
     _own.enabled = _choose.enabled = !busy && !_finished;

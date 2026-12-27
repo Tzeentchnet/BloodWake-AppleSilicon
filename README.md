@@ -50,8 +50,9 @@ You need:
 Setup contains no part of the game. It checks your copy, builds the game on your
 Mac (2 minutes on an Apple M5 with a fast connection), and puts two apps in
 Applications: **Blood Wake**, the game as it shipped, and **Blood Wake
-Remastered**. The same app updates and uninstalls. [BUILDING.md](docs/BUILDING.md#the-installer) says what it puts where
-and how to run it from Terminal instead.
+Remastered**. The same app updates and uninstalls.
+[BUILDING.md](docs/BUILDING.md#the-installer) says what it puts where and how to
+run it from Terminal instead.
 
 The rest of this page builds the game by hand, which suits changing the code.
 
