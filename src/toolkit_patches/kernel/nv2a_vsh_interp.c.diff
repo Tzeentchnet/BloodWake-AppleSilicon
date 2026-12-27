@@ -1,6 +1,17 @@
 --- xboxrecomp/src/kernel/nv2a_vsh_interp.c
 +++ src/toolkit_patches/kernel/nv2a_vsh_interp.c
-@@ -40,6 +40,15 @@
+@@ -28,8 +28,10 @@
+  * the runtime's screen-space epilogue (RCC of R12.w, then a MAD into oPos).
+  */
+ #include "nv2a_vsh_interp.h"
++#include "bw_vsh_batch.h"
+ 
+ #include <math.h>
++#include <stddef.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -40,6 +42,15 @@
  static uint32_t s_const_load, s_const_word;
  static uint32_t s_cxt_write;
  static int      s_const_trace = -1;      /* RECOMP_VSH_DUMP: constant traffic */
@@ -16,7 +27,7 @@
  /* Changes whenever the program memory or the start slot does, so the decoded
   * copy below knows when to decode again. */
  static uint32_t s_program_revision;
-@@ -95,6 +104,7 @@
+@@ -95,6 +106,7 @@
  
  void nv2a_vsh_constant_word(uint32_t word)
  {
@@ -24,7 +35,7 @@
      if (s_const_load < NV2A_VSH_CONSTANTS)
          memcpy(&s_const[s_const_load][s_const_word], &word, 4);
      else if (vsh_dump_enabled()) {
-@@ -119,6 +129,7 @@
+@@ -119,6 +131,7 @@
  
  void nv2a_vsh_set_constant(uint32_t index, const float v[4])
  {
@@ -32,7 +43,7 @@
      if (index < NV2A_VSH_CONSTANTS)
          memcpy(s_const[index], v, sizeof s_const[index]);
  }
-@@ -203,6 +214,7 @@
+@@ -203,6 +216,7 @@
  
  void nv2a_vsh_constant_component(uint32_t index, uint32_t comp, uint32_t word)
  {
@@ -40,7 +51,7 @@
      if (index < NV2A_VSH_CONSTANTS && comp < 4)
          memcpy(&s_const[index][comp], &word, 4);
  }
-@@ -360,6 +372,7 @@
+@@ -360,6 +374,7 @@
      memcpy(out->tex[1], outregs[10], sizeof out->tex[1]);
      memcpy(out->tex[2], outregs[11], sizeof out->tex[2]);
      memcpy(out->tex[3], outregs[12], sizeof out->tex[3]);
@@ -48,7 +59,7 @@
  }
  
  static void vsh_init_regs(vec4 temp[12], vec4 *opos, float outregs[13][4])
-@@ -569,8 +582,10 @@
+@@ -569,8 +584,10 @@
          if (d->omask) {
              const vec4 *src = d->from_ilu ? &ires : &mres;
              if (!d->to_o) {                               /* to c[] */
@@ -60,15 +71,323 @@
              } else if (d->oaddr == 0) {
                  write_masked(regs[12].v, src, d->omask);
              } else if (d->oaddr < 13) {
-@@ -586,7 +601,6 @@
+@@ -585,11 +602,10 @@
+     return 0;
  }
  
- static int vsh_run_fields(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out);
+-static int vsh_run_fields(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out);
 -
- int nv2a_vsh_run(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out)
+-int nv2a_vsh_run(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out)
++/* 0 the field() loop, 1 decoded, 2 both, compared. */
++static int vsh_mode(void)
  {
-     static int mode = -1;            /* 0 fields, 1 decoded, 2 both, compared */
-@@ -692,8 +706,10 @@
+-    static int mode = -1;            /* 0 fields, 1 decoded, 2 both, compared */
++    static int mode = -1;
+ 
+     if (mode < 0) {
+         const char *d = getenv("RECOMP_VSH_DECODED");
+@@ -599,7 +615,300 @@
+             mode = 2;
+         if (getenv("RECOMP_VSH_DUMP"))
+             mode = 0;
++    }
++    return mode;
++}
++
++/* ---- the same execution, many vertices at a time ------------------------- *
++ *
++ * Blood Wake carried patch; bw_vsh_batch.h says why. Runs from the decoded
++ * instructions above, with the reads, writes and outputs in the same order as
++ * vsh_run_decoded and every expression as run_mac and run_ilu have it. */
++#if BW_VSH_LANES
++#define EACH_LANE for (l = 0; l < BW_VSH_LANES; l++)
++#define EACH_COMP(comps) for (k = 0; k < 4; k++) if ((comps) & (8u >> k))
++
++typedef int32_t LaneMask __attribute__((vector_size(4 * BW_VSH_LANES)));
++
++static BwVshLane lane_all(float f)
++{
++    BwVshLane v;
++    uint32_t l;
++    EACH_LANE v[l] = f;
++    return v;
++}
++
++/* m ? a : b, lane by lane; a comparison gives all ones or all zeros. */
++static BwVshLane lane_pick(LaneMask m, BwVshLane a, BwVshLane b)
++{
++    return (BwVshLane)((m & (LaneMask)a) | (~m & (LaneMask)b));
++}
++
++/* The constants the program names, one value repeated across the lanes. An
++ * a0-relative read goes to c[] itself. */
++static BwVshReg s_lane_const[NV2A_VSH_CONSTANTS];
++static uint32_t s_lane_const_gen;
++/* R0..R11 and oPos, and the outputs, as vsh_run_decoded has them. A program
++ * cannot read its outputs and writes the same ones every time, so those are
++ * set to their defaults once, when the program changes. */
++static BwVshReg s_lane_regs[13], s_lane_out[13];
++static uint32_t s_lane_rev, s_lane_inputs, s_lane_uses_regs;
++static int      s_lane_valid;
++
++int bw_vsh_batch_begin(uint32_t *inputs)
++{
++    uint32_t i, k, m;
++
++    if (s_cxt_write || !vsh_mode())
++        return 0;
++    if (!s_dec_valid || s_dec_rev != s_program_revision)
++        dec_program();
++    if (!s_dec_count || !s_dec[s_dec_count - 1].final)
++        return 0;
++    if (s_lane_valid && s_lane_rev == s_program_revision && s_lane_const_gen == s_const_gen) {
++        *inputs = s_lane_inputs;
++        return 1;
++    }
++
++    if (!s_lane_valid || s_lane_rev != s_program_revision) {
++        s_lane_inputs = 0;
++        s_lane_uses_regs = 1u << 12;              /* oPos is always handed out */
++        for (i = 0; i < s_dec_count; i++) {
++            const DecIns *d = &s_dec[i];
++            for (k = 0; k < 3; k++) {
++                if (!(d->reads & (1u << k)))
++                    continue;
++                if (d->src[k].mux == DEC_INPUT)
++                    s_lane_inputs |= 1u << d->src[k].idx;
++                else if (d->src[k].mux == DEC_TEMP)
++                    s_lane_uses_regs |= 1u << d->src[k].idx;
++            }
++        }
++        for (i = 0; i < 13; i++)                  /* as vsh_init_regs */
++            for (k = 0; k < 4; k++)
++                s_lane_out[i][k] = lane_all(k == 3 && (i == 3 || i == 4 || i >= 9)
++                                                ? 1.0f : 0.0f);
++    }
++    {
++        uint8_t filled[NV2A_VSH_CONSTANTS] = {0};
++        for (i = 0; i < s_dec_count; i++) {
++            for (k = 0; k < 3; k++) {
++                const DecSrc *d = &s_dec[i].src[k];
++                uint32_t c;
++                if (!(s_dec[i].reads & (1u << k)) || !d->cptr)
++                    continue;
++                c = (uint32_t)(d->cptr - s_const[0]) / 4u;
++                if (filled[c])
++                    continue;
++                filled[c] = 1;
++                for (m = 0; m < 4; m++)
++                    s_lane_const[c][m] = lane_all(s_const[c][m]);
++            }
++        }
++    }
++    s_lane_const_gen = s_const_gen;
++    s_lane_rev = s_program_revision;
++    s_lane_valid = 1;
++    *inputs = s_lane_inputs;
++    return 1;
++}
++
++/* Point p[0..3] at a source's four components, after its swizzle and sign, as
++ * dec_read. `store` holds them when no register does as they are. */
++static inline void lane_read(const DecSrc *d, const BwVshReg *in, const int *a0,
++                             BwVshReg store, const BwVshLane *p[4])
++{
++    uint32_t k, l;
++
++    if (d->mux == DEC_CONST && !d->cptr) {
++        float t[4][BW_VSH_LANES];
++        EACH_LANE {
++            uint32_t ci = d->c + (uint32_t)a0[l];
++            if (ci >= NV2A_VSH_CONSTANTS)
++                ci = 0;
++            for (k = 0; k < 4; k++)
++                t[k][l] = s_const[ci][d->sw[k]];
++        }
++        memcpy(store, t, sizeof t);
++        for (k = 0; k < 4; k++)
++            p[k] = &store[k];
++    } else {
++        const BwVshLane *s = d->mux == DEC_TEMP ? s_lane_regs[d->idx]
++                           : d->mux == DEC_INPUT ? in[d->idx]
++                           : s_lane_const[(d->cptr - s_const[0]) / 4];
++        for (k = 0; k < 4; k++)
++            p[k] = &s[d->sw[k]];
++    }
++    if (d->neg)
++        for (k = 0; k < 4; k++) {
++            store[k] = -*p[k];
++            p[k] = &store[k];
++        }
++}
++
++/* run_mac over the lanes, for the components in `comps` (x=8 .. w=1). */
++static inline void lane_mac(uint32_t op, const BwVshLane *const a[4],
++                            const BwVshLane *const b[4], const BwVshLane *const c[4],
++                            int *a0, uint32_t comps, BwVshReg r)
++{
++    const BwVshLane one = lane_all(1.0f), zero = lane_all(0.0f);
++    BwVshLane t;
++    uint32_t k, l;
++
++    switch (op) {
++    case 2: EACH_COMP(comps) r[k] = *a[k] * *b[k]; return;
++    case 3: EACH_COMP(comps) r[k] = *a[k] + *c[k]; return;
++    case 4: EACH_COMP(comps) r[k] = *a[k] * *b[k] + *c[k]; return;
++    case 5: t = *a[0] * *b[0] + *a[1] * *b[1] + *a[2] * *b[2];
++            EACH_COMP(comps) r[k] = t; return;
++    case 6: t = *a[0] * *b[0] + *a[1] * *b[1] + *a[2] * *b[2]
++                + *b[3];
++            EACH_COMP(comps) r[k] = t; return;
++    case 7: t = *a[0] * *b[0] + *a[1] * *b[1] + *a[2] * *b[2]
++                + *a[3] * *b[3];
++            EACH_COMP(comps) r[k] = t; return;
++    case 8: r[0] = one; r[1] = *a[1] * *b[1]; r[2] = *a[2]; r[3] = *b[3]; return;
++    case 9: EACH_COMP(comps) r[k] = lane_pick(*a[k] < *b[k], *a[k], *b[k]); return;
++    case 10: EACH_COMP(comps) r[k] = lane_pick(*a[k] >= *b[k], *a[k], *b[k]); return;
++    case 11: EACH_COMP(comps) r[k] = lane_pick(*a[k] < *b[k], one, zero); return;
++    case 12: EACH_COMP(comps) r[k] = lane_pick(*a[k] >= *b[k], one, zero); return;
++    case 13: EACH_LANE a0[l] = (int)floorf((*a[0])[l] + 0.001f); break;
++    default: break;
+     }
++    EACH_COMP(comps) r[k] = *a[k];                /* mov, and what arl returns */
++}
++
++/* run_ilu over the lanes. exp, log and lit call the math library, for the n
++ * lanes that hold a vertex. */
++static inline void lane_ilu(uint32_t op, const BwVshLane *const c[4], uint32_t n,
++                            uint32_t comps, BwVshReg r)
++{
++    float x[4][BW_VSH_LANES], t[4][BW_VSH_LANES];
++    uint32_t k, l;
++
++    memcpy(x[0], c[0], sizeof x[0]);
++    switch (op) {
++    case 1: EACH_COMP(comps) r[k] = *c[k]; return;
++    case 2: EACH_LANE t[0][l] = x[0][l] == 0.0f ? INFINITY : 1.0f / x[0][l]; break;
++    case 3:
++        EACH_LANE {
++            float f = 1.0f / x[0][l];
++            if (fabsf(f) < 5.42101e-20f) f = f < 0 ? -5.42101e-20f : 5.42101e-20f;
++            if (fabsf(f) > 1.884467e19f) f = f < 0 ? -1.884467e19f : 1.884467e19f;
++            t[0][l] = f;
++        }
++        break;
++    case 4: EACH_LANE t[0][l] = 1.0f / sqrtf(fabsf(x[0][l])); break;
++    default:
++        for (k = 1; k < 4; k++)
++            memcpy(x[k], c[k], sizeof x[k]);
++        memset(t, 0, sizeof t);
++        for (l = 0; l < n; l++) {
++            vec4 v = {{x[0][l], x[1][l], x[2][l], x[3][l]}};
++            v = run_ilu(op, v);
++            for (k = 0; k < 4; k++)
++                t[k][l] = v.v[k];
++        }
++        memcpy(r, t, sizeof t);
++        return;
++    }
++    EACH_COMP(comps) memcpy(&r[k], t[0], sizeof t[0]);
++}
++
++/* The four components of one output, turned from a vector each into the
++ * vertices' own rows. */
++static inline void lane_store(const BwVshReg s, uint32_t n, Nv2aVshOutput *out,
++                              const uint32_t *slot, size_t at)
++{
++    typedef float Row __attribute__((vector_size(16)));
++    uint32_t l, j;
++    for (l = 0; l < n; l += 4) {
++        Row x, y, z, w, xy0, xy1, zw0, zw1, r[4];
++        memcpy(&x, (const float *)&s[0] + l, sizeof x);
++        memcpy(&y, (const float *)&s[1] + l, sizeof y);
++        memcpy(&z, (const float *)&s[2] + l, sizeof z);
++        memcpy(&w, (const float *)&s[3] + l, sizeof w);
++        xy0 = __builtin_shufflevector(x, y, 0, 4, 1, 5);
++        xy1 = __builtin_shufflevector(x, y, 2, 6, 3, 7);
++        zw0 = __builtin_shufflevector(z, w, 0, 4, 1, 5);
++        zw1 = __builtin_shufflevector(z, w, 2, 6, 3, 7);
++        r[0] = __builtin_shufflevector(xy0, zw0, 0, 1, 4, 5);
++        r[1] = __builtin_shufflevector(xy0, zw0, 2, 3, 6, 7);
++        r[2] = __builtin_shufflevector(xy1, zw1, 0, 1, 4, 5);
++        r[3] = __builtin_shufflevector(xy1, zw1, 2, 3, 6, 7);
++        for (j = 0; j < 4 && l + j < n; j++)
++            memcpy((char *)&out[slot[l + j]] + at, &r[j], sizeof r[j]);
++    }
++}
++
++void bw_vsh_batch_run(const BwVshReg in[NV2A_VSH_INPUTS], uint32_t n,
++                      Nv2aVshOutput *out, const uint32_t *slot)
++{
++    const BwVshLane one = lane_all(1.0f), zero = lane_all(0.0f);
++    int a0[BW_VSH_LANES] = {0};
++    BwVshReg col;
++    uint32_t i, j, k;
++
++    for (i = 0; i < 13; i++)
++        if (s_lane_uses_regs & (1u << i))
++            for (k = 0; k < 4; k++)
++                s_lane_regs[i][k] = zero;
++
++    for (i = 0; i < s_dec_count; i++) {
++        const DecIns *d = &s_dec[i];
++        BwVshReg sa, sb, sc, mres, ires;
++        const BwVshLane *a[4], *b[4], *c[4];
++        uint32_t mo = d->from_ilu ? 0 : d->omask, io = d->from_ilu ? d->omask : 0;
++
++        if (d->reads & 1) lane_read(&d->src[0], in, a0, sa, a);
++        if (d->reads & 2) lane_read(&d->src[1], in, a0, sb, b);
++        if (d->reads & 4) lane_read(&d->src[2], in, a0, sc, c);
++        if (d->mac)
++            lane_mac(d->mac, a, b, c, a0, d->mac_mask | mo, mres);
++        else
++            EACH_COMP(mo) mres[k] = zero;
++        if (d->ilu)
++            lane_ilu(d->ilu, c, n, d->ilu_mask | io, ires);
++        else
++            EACH_COMP(io) ires[k] = zero;
++        if (d->mac_dst != DEC_NO_DST)
++            EACH_COMP(d->mac_mask) s_lane_regs[d->mac_dst][k] = mres[k];
++        if (d->ilu_dst != DEC_NO_DST)
++            EACH_COMP(d->ilu_mask) s_lane_regs[d->ilu_dst][k] = ires[k];
++        /* No c[] writes: bw_vsh_batch_begin turned CXT_WRITE away. */
++        if (d->omask && d->to_o && d->oaddr < 13) {
++            BwVshLane *o = d->oaddr ? s_lane_out[d->oaddr] : s_lane_regs[12];
++            EACH_COMP(mo) o[k] = mres[k];
++            EACH_COMP(io) o[k] = ires[k];
++        }
++    }
++
++    /* As vsh_finish: position, the two colours clamped, fog, coordinates. */
++    lane_store(s_lane_regs[12], n, out, slot, offsetof(Nv2aVshOutput, pos));
++    for (j = 0; j < 2; j++) {
++        for (k = 0; k < 4; k++) {
++            BwVshLane v = s_lane_out[3 + j][k];
++            col[k] = lane_pick(v > one, one, lane_pick(v >= zero, v, zero));
++        }
++        lane_store(col, n, out, slot, j ? offsetof(Nv2aVshOutput, d1)
++                                        : offsetof(Nv2aVshOutput, d0));
++    }
++    lane_store(s_lane_out[5], n, out, slot, offsetof(Nv2aVshOutput, fog));
++    for (j = 0; j < 4; j++)
++        lane_store(s_lane_out[9 + j], n, out, slot,
++                   offsetof(Nv2aVshOutput, tex) + j * sizeof out->tex[0]);
++    s_bw_last_pts = s_lane_out[6][0][n - 1];
++}
++
++#undef EACH_LANE
++#undef EACH_COMP
++#endif
++
++static int vsh_run_fields(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out);
++int nv2a_vsh_run(const float in[NV2A_VSH_INPUTS][4], Nv2aVshOutput *out)
++{
++    int mode = vsh_mode();
++
+     if (mode == 1)
+         return vsh_run_decoded(in, out);
+     if (mode == 2 && !s_cxt_write) {
+@@ -692,8 +1001,10 @@
          if (omask) {
              const vec4 *src = field(ins, 3, 2, 1) ? &ires : &mres;
              if (!field(ins, 3, 11, 1)) {                  /* to c[] */
@@ -80,7 +399,7 @@
              } else if (oaddr == 0) {
                  write_masked(opos.v, src, omask);
              } else if (oaddr < 13) {
-@@ -701,8 +717,7 @@
+@@ -701,8 +1012,7 @@
              }
          }
          if (field(ins, 3, 0, 1)) {

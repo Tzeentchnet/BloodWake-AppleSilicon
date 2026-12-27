@@ -160,6 +160,17 @@ toolkit, and readable only by you. If it doesn't match your Mac, macOS or
 program, it is rejected and pipelines are created as usual. The rules are in
 [METAL_PIPELINE_ARTIFACT.md](METAL_PIPELINE_ARTIFACT.md).
 
+### Vertex programs
+
+The game's vertex programs run on the CPU, 16 vertices at a time. Two
+environment variables test that. The isolated runner does not pass them on, so
+set them for a build you start yourself:
+
+| Variable | What it does |
+| --- | --- |
+| `BW_VSH_BATCH=0` | Runs one vertex at a time, as before |
+| `RECOMP_VSH_CHECK=1` | Also runs every vertex alone, and prints `[VSH-CHECK]` lines saying how many differ. Slow. |
+
 ### Comparing frames between builds
 
 `--indexed-frame-capture` saves the frames shown at flips 300, 550, 800 and

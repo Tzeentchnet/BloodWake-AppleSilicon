@@ -1,6 +1,6 @@
 # Current project status
 
-Updated 2026-12-25. This page is the authority on what the Apple Silicon port
+Updated 2026-12-26. This page is the authority on what the Apple Silicon port
 does today. Where another document disagrees with it, this page is right.
 
 ## Summary
@@ -79,8 +79,9 @@ The first three are described in
 
 All of these passed between 2026-12-24 and 2026-12-26, on an Apple M5 in new
 Release builds. The Metal, window and F1 panel, support, hook, host and Python
-suites were repeated on 2026-12-26, after the water change; the others were
-built with the macOS 26.5 SDK:
+suites were repeated on 2026-12-26, after the water and vertex program changes,
+and the GPU capture suite after the second. The rest were built with the macOS
+26.5 SDK:
 
 | Suite | Passed |
 | --- | --- |
@@ -92,10 +93,11 @@ built with the macOS 26.5 SDK:
 | Input | 11 |
 | GPU capture | 11 |
 | Hook portability | 11 |
+| Vertex programs | 9 |
 | macOS host | 8 |
 | Sound output | 6 |
 | Metal MSAA capability and smoke, Metal smoke | 2, 2 and 1 |
-| **Native total** | **565** |
+| **Native total** | **574** |
 | Python, including 66 for the diagnostic runner | 151 |
 
 Of the sanitizer checks recorded in [VALIDATION.md](VALIDATION.md), only the
@@ -115,6 +117,12 @@ after its first seconds. Two runs with default quality settings measured:
 | 95th-percentile GPU time | 14.87-15.26 ms |
 
 This has not been shown for other missions, other Macs or long sessions.
+
+Busy fights ran slower, because one processor thread ran the game's vertex
+programs one vertex at a time. It now runs 16 at a time with identical results.
+In an automated night battle on the same Mac, the heaviest frames went from
+47.9 to 59.7 FPS. The 54-57 FPS seen in the first 20 seconds of one played
+mission is not explained. See [the evidence](performance/EVIDENCE.md#vertex-programs-in-batches).
 
 - **Slow frames at the start.** The slowest early frame took 232.6-239.1 ms in
   the latest pair of runs, even with every graphics pipeline loaded in advance.

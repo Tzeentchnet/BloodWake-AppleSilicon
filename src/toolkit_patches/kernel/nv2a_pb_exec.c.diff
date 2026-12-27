@@ -10,8 +10,11 @@
  #include "kernel.h"   /* XBOX_CONTIG_BASE / XBOX_CONTIG_SIZE */
  #include "xbox_memory_layout.h"   /* xbox_Nv2aFrameCounterFlip */
  #include "nv2a_flip_hold.h"
-@@ -44,6 +47,15 @@
+@@ -42,8 +45,18 @@
+  * Morton order, not a second one that can disagree with it. */
+ #include "../d3d/d3d8_swizzle.h"
  #include "nv2a_vsh_interp.h"
++#include "bw_vsh_batch.h"
  #include "nv2a_combiner.h"
  #include "nv2a_backend.h"
 +#include "bw_backend_ext.h"   /* Blood Wake carried patch: extended back end */
@@ -26,7 +29,7 @@
  #if defined(_WIN32)
  #include <windows.h>
  #define NV_TLS __declspec(thread)
-@@ -121,11 +133,11 @@
+@@ -121,11 +134,11 @@
  {
      extern uint32_t xbox_ContiguousAllocatedBytes(void);
  
@@ -43,7 +46,7 @@
       *
       * Checking this BEFORE the image test is the whole point. The image test
       * only catches an offset that would land on the title's code, and whether
-@@ -279,6 +291,11 @@
+@@ -279,6 +292,11 @@
  static struct {
      VertexAttr attr[NV_VERTEX_ATTRS];
      uint32_t   prim;                    /* SET_BEGIN_END parameter, 0 = ended */
@@ -55,7 +58,7 @@
      uint32_t   idx[NV_MAX_INDICES];     /* DRAW_ARRAYS starts are 24-bit */
      uint32_t   idx_count;
      /* INLINE_ARRAY payload: vertices written straight into the pushbuffer
-@@ -302,13 +319,14 @@
+@@ -302,13 +320,14 @@
       * the time the flip arrives, so dumping the current one dumps the frame
       * that has not been drawn yet -- which is how a correctly rendered
       * sequence came out as 12 black BMPs. */
@@ -71,7 +74,7 @@
      int drawn_stale;      /* set at a flip: the next draw starts a new frame */
      uint64_t pixels;
      uint32_t pixel_max;   /* brightest value any pixel write carried */
-@@ -338,6 +356,8 @@
+@@ -338,6 +357,8 @@
      Nv2aCombiner rc;
      int      rc_seen;
      uint32_t clip_plane_mode;           /* SET_SHADER_CLIP_PLANE_MODE */
@@ -80,7 +83,7 @@
      uint32_t alpha_test, alpha_func, alpha_ref;
      uint32_t fog_enable, fog_mode, fog_color;
      float    fog_param[2];
-@@ -367,6 +387,11 @@
+@@ -367,6 +388,11 @@
      uint32_t batches_ffp;
  } s_gpu;
  
@@ -92,7 +95,7 @@
  /* The last value written to every Kelvin method, as the GPU's register file
   * would hold it. State the executor does not model explicitly (lights,
   * material colours, cull and clip state handed to a back end) is read from
-@@ -379,9 +404,114 @@
+@@ -379,10 +405,115 @@
      return f;
  }
  
@@ -172,7 +175,7 @@
 +    return atomic_load_explicit(&s_sem_va, memory_order_acquire);
 +}
 +#endif
-+
+ 
 +#if defined(BW_GPU_CAPTURE_FIXTURE)
 +int bw_gpu_capture_fixture_begin(BwGpuCapture *capture)
 +{
@@ -206,10 +209,11 @@
 +    return status;
 +}
 +#endif
- 
++
  /* Unhandled methods, ranked. The interesting output is not that something was
   * skipped but which things dominate, because that is the order to implement
-@@ -555,7 +685,11 @@
+  * them in. */
+@@ -555,7 +686,11 @@
   * caller sees a degenerate vertex rather than reading past the array. */
  static int fetch_attr(const VertexAttr *a, uint32_t index, float out[4])
  {
@@ -222,7 +226,7 @@
      const uint8_t *p;
      uint32_t i;
  
-@@ -621,17 +755,27 @@
+@@ -621,17 +756,27 @@
  
  static uint32_t surface_bpp(void);
  
@@ -251,7 +255,7 @@
  }
  
  static uint32_t surface_bpp(void)
-@@ -670,13 +814,60 @@
+@@ -670,13 +815,60 @@
   * ponytail: bottom-up 24bpp BMP, no palette, no compression. That is the one
   * format every viewer reads and it is 30 lines; PNG would need a dependency.
   */
@@ -316,7 +320,7 @@
      const char *prefix = getenv("RECOMP_FB_DUMP");
      const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
      int drawn = s_gpu.drawn_offset != 0;
-@@ -692,18 +883,19 @@
+@@ -692,18 +884,19 @@
      uint32_t row_bytes, pad, filesz;
      uint8_t hdr[54];
      FILE *f;
@@ -339,7 +343,7 @@
  
      memset(hdr, 0, sizeof hdr);
      hdr[0] = 'B'; hdr[1] = 'M';
-@@ -714,11 +906,12 @@
+@@ -714,11 +907,12 @@
      memcpy(hdr + 22, &h, 4);
      hdr[26] = 1;
      hdr[28] = 24;
@@ -354,7 +358,7 @@
                             + (size_t)(cy + y) * pitch;
          for (x = 0; x < w; x++) {
              uint8_t bgr[3];
-@@ -733,19 +926,40 @@
+@@ -733,19 +927,40 @@
                  bgr[1] = (uint8_t)(((v >>  5) & 0x3F) << 2);
                  bgr[2] = (uint8_t)(((v >> 11) & 0x1F) << 3);
              }
@@ -398,7 +402,7 @@
  /* Defined below, next to the rest of the rasteriser; the clear path uses it
   * for RECOMP_RASTER_TEST. */
  static void raster_triangle(const float a[2], const float b[2],
-@@ -779,12 +993,42 @@
+@@ -779,12 +994,42 @@
  
  static const Nv2aBackend *s_backend;
  static void (*s_backend_present_sync)(void);
@@ -441,7 +445,7 @@
  }
  
  void nv2a_backend_register(const Nv2aBackend *backend)
-@@ -792,6 +1036,37 @@
+@@ -792,6 +1037,37 @@
      nv2a_backend_register_with_present_sync(backend, NULL);
  }
  
@@ -479,7 +483,7 @@
  static int backend_draws(void)
  {
      return s_backend && s_backend->draw;
-@@ -808,6 +1083,27 @@
+@@ -808,6 +1084,27 @@
      out->aa_sy           = s_gpu.aa_sy > 1.5f ? 2 : 1;
  }
  
@@ -507,7 +511,7 @@
  /* Render state in the NV2A's own values, gathered from what the executor
   * tracks and from the register mirror for what it does not (culling, the
   * depth range). */
-@@ -896,6 +1192,22 @@
+@@ -896,6 +1193,22 @@
                             &s_swz_mx, &s_swz_my);
  }
  
@@ -530,7 +534,7 @@
  static void clear_surface(uint32_t param)
  {
      uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
-@@ -912,8 +1224,40 @@
+@@ -912,8 +1225,40 @@
              return;
          current_surface(&surf);
          current_render_state(&rs);
@@ -571,7 +575,7 @@
          s_gpu.clears++;
          return;
      }
-@@ -1910,7 +2254,7 @@
+@@ -1910,7 +2255,7 @@
   * wrong rather than dark. */
  #define NV_LIGHTS 8
  
@@ -580,7 +584,7 @@
   * triangle strip with its first two vertices swapped, so all of a strip's
   * triangles wind the same way, as a strip does on hardware. Left alone the
   * executor emits (i, i+1, i+2) for every i, so a back end that culls or lights
-@@ -1921,7 +2265,7 @@
+@@ -1921,7 +2266,7 @@
  
      if (on < 0) {
          const char *e = getenv("RECOMP_STRIP_ALT_WINDING");
@@ -589,7 +593,7 @@
      }
      return on;
  }
-@@ -2015,6 +2359,49 @@
+@@ -2015,6 +2360,49 @@
      for (i = 0; i < 4; i++)
          out[i] = out[i] < 0.0f ? 0.0f : out[i] > 1.0f ? 1.0f : out[i];
      return 1;
@@ -639,7 +643,7 @@
  }
  
  /* One fixed-function vertex, in the shape a vertex program produces. */
-@@ -2052,6 +2439,7 @@
+@@ -2052,6 +2440,7 @@
      fetch_attr(texcoord_attr(), index, out->tex[0]);
      for (st = 1; st < 4; st++)
          fetch_attr(&s_gpu.attr[9 + st], index, out->tex[st]);
@@ -647,7 +651,7 @@
      return 1;
  }
  
-@@ -2143,7 +2531,7 @@
+@@ -2143,7 +2532,7 @@
  #define FB_DUMP_AFTER_DRAW 8
  static int s_drawn_dumps;
  
@@ -656,7 +660,7 @@
  
  /* A fixed-function batch without texture coordinates is drawn untextured, as
   * the screen-space path does, whatever stale texture the stage still holds. */
-@@ -2166,8 +2554,52 @@
+@@ -2166,8 +2555,52 @@
      if (s_bcount + 3 > NV_BACKEND_MAX_VERTS)
          return NULL;
      return &s_bverts[s_bcount];
@@ -709,7 +713,7 @@
  static void backend_from_xf(const Nv2aVshOutput *v, Nv2aVertex *o)
  {
      float su = 1.0f, sv = 1.0f;
-@@ -2185,6 +2617,71 @@
+@@ -2185,6 +2618,71 @@
      o->v = v->tex[0][1] * sv;
  }
  
@@ -781,7 +785,7 @@
  /* `textured`: the batch carried texture coordinates, so the bound texture is
   * part of it. */
  static void backend_flush(int textured)
-@@ -2198,6 +2695,23 @@
+@@ -2198,6 +2696,23 @@
          return;
      current_surface(&surf);
      current_render_state(&rs);
@@ -805,7 +809,7 @@
      batch.vertices = s_bverts;
      batch.count = s_bcount;
      batch.texture = NULL;
-@@ -2210,14 +2724,14 @@
+@@ -2210,14 +2725,14 @@
          tex.color  = s_gpu.texs[0].color;
          tex.addr_u = s_gpu.texs[0].addr_u;
          tex.addr_v = s_gpu.texs[0].addr_v;
@@ -822,7 +826,7 @@
  }
  
  /* One triangle by vertex index: gather position and, if the batch has one,
-@@ -2285,10 +2799,39 @@
+@@ -2285,10 +2800,39 @@
   * the title does reads it back, so a float buffer per zeta offset is enough. */
  #define NV_ZBUF_W 1280   /* 640x480 at 2x2 anti-aliasing */
  #define NV_ZBUF_H 1024
@@ -863,7 +867,7 @@
  static float zclear_value(void)
  {
      /* Zeta format in SURFACE_FORMAT bits 4-7: 1 is Z16, 2 is Z24S8. */
-@@ -2297,36 +2840,49 @@
+@@ -2297,36 +2841,49 @@
                     : (float)(s_gpu.zstencil_clear >> 8);
  }
  
@@ -925,7 +929,7 @@
  static int depth_pass(float z, float stored)
  {
      switch (s_gpu.depth_func) {                   /* GL enums, as the NV2A */
-@@ -2427,6 +2983,35 @@
+@@ -2427,6 +2984,35 @@
      int bilinear, aniso;
      float gs[4] = {0.0f, 0.0f, 0.0f, 0.0f};
  
@@ -961,7 +965,7 @@
      tex_filter_config(&bilinear, &aniso);
      if (tex_size_from_format(t->color)) {
          u *= (float)t->width;
-@@ -2472,6 +3057,106 @@
+@@ -2472,6 +3058,106 @@
          out[0] = out[1] = out[2] = out[3] = 1.0f;
  }
  
@@ -1068,7 +1072,7 @@
  /* What texture stage `st` contributes, by its SHADER_STAGE_PROGRAM mode
   * (xemu psh.c). Returns 0 when a clip-plane stage kills the pixel. */
  static int rc_stage_fetch(int st, const float c[4], const float *cx,
-@@ -2496,27 +3181,13 @@
+@@ -2496,27 +3182,13 @@
          }
          rc_texel(t, 0, c[0] / q, c[1] / q, NULL, out);
          return 1;
@@ -1098,7 +1102,7 @@
      case 4:                                       /* PASSTHRU */
          for (j = 0; j < 4; j++)
              out[j] = c[j] < 0.0f ? 0.0f : (c[j] > 1.0f ? 1.0f : c[j]);
-@@ -2563,6 +3234,46 @@
+@@ -2563,6 +3235,46 @@
      return f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
  }
  
@@ -1145,7 +1149,7 @@
  static int alpha_test_pass(float a)
  {
      int v = (int)(a * 255.0f + 0.5f), r = (int)(s_gpu.alpha_ref & 0xFF);
-@@ -2587,6 +3298,8 @@
+@@ -2587,6 +3299,8 @@
      const float *a, *b, *c;
      float iw[3], uv[3][2], stc[3][4][4], vfog[3], fogc[4], inv_area;
      float dl[3][2];                  /* d(l0,l1,l2)/dx and /dy, for texel gradients */
@@ -1154,7 +1158,7 @@
      float *zb;
      int minx, maxx, miny, maxy, use_rc, textured;
  } XfTri;
-@@ -2647,7 +3360,7 @@
+@@ -2647,7 +3361,7 @@
                  continue;
              /* w1 is opposite a, w2 opposite b, w0 opposite c. */
              l0 = w1 * T->inv_area; l1 = w2 * T->inv_area; l2 = w0 * T->inv_area;
@@ -1163,7 +1167,7 @@
              {
                  float *zp = T->zb ? &T->zb[(size_t)y * NV_ZBUF_W + x] : NULL;
                  int shade = (s_gpu.color_mask & 0x01010101u) || s_gpu.alpha_test;
-@@ -2660,34 +3373,49 @@
+@@ -2660,34 +3374,49 @@
                  }
                  argb = 0;
                  if (shade) {
@@ -1223,10 +1227,12 @@
                              }
                          }
                          if (!keep)
-@@ -3034,6 +3762,38 @@
+@@ -3032,8 +3761,40 @@
+     q->t.va = &q->v[0]; q->t.vb = &q->v[1]; q->t.vc = &q->v[2];
+     q->t.a = q->v[0].pos; q->t.b = q->v[1].pos; q->t.c = q->v[2].pos;
      s_xfq_px += (long)(T->maxx - T->minx) * (T->maxy - T->miny);
- }
- 
++}
++
 +/* Blood Wake carried patch: polygon offset (SET_POLY_OFFSET_FILL_ENABLE 0x0338,
 + * SET_POLYGON_OFFSET_SCALE_FACTOR 0x0384, _BIAS 0x0388), which the executor
 + * never applied. Blood Wake enables it for about 44% of mission draws
@@ -1243,8 +1249,8 @@
 +        on = !(e && e[0] == '0');
 +    }
 +    return on && s_reg[0x0338 / 4] && !bw_ab_off("polyoffset");
-+}
-+
+ }
+ 
 +static float bw_poly_offset(const float *a, const float *b, const float *c, float area)
 +{
 +    float factor, units, dzdx, dzdy;
@@ -1262,7 +1268,7 @@
  static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
                                 const Nv2aVshOutput *vc)
  {
-@@ -3052,6 +3812,7 @@
+@@ -3052,6 +3813,7 @@
      T.bpp = surface_bpp();
      T.textured = s_gpu.texs[0].valid && !s_xf_no_tex;
      T.use_rc = s_gpu.rc_seen && !no_rc;
@@ -1270,7 +1276,7 @@
      T.va = va; T.vb = vb; T.vc = vc;
  
      v[0] = va; v[1] = vb; v[2] = vc;
-@@ -3074,6 +3835,15 @@
+@@ -3074,6 +3836,15 @@
              backend_from_xf(va, &o[0]);
              backend_from_xf(vb, &o[1]);
              backend_from_xf(vc, &o[2]);
@@ -1286,7 +1292,7 @@
              s_bcount += 3;
          }
          return;
-@@ -3104,7 +3874,7 @@
+@@ -3104,7 +3875,7 @@
              for (st = 0; st < 4; st++)
                  for (j = 0; j < 4; j++)
                      T.stc[k][st][j] = v[k]->tex[st][j] * T.iw[k];
@@ -1295,7 +1301,7 @@
          }
          /* FOG_COLOR is R in bits 0-7, the reverse of a D3DCOLOR. */
          nv2a_rc_unpack(s_gpu.fog_color, T.fogc);
-@@ -3128,6 +3898,7 @@
+@@ -3128,6 +3899,7 @@
      }
      s_gpu.xf_drawn++;
      T.inv_area = 1.0f / area;
@@ -1303,10 +1309,22 @@
      /* The edge functions are linear, so a barycentric moves by a constant per
       * pixel step. l0 = w1/area, l1 = w2/area, l2 = w0/area as in xf_rows. */
      T.dl[0][0] = -(c[1] - b[1]) * T.inv_area;  T.dl[0][1] = (c[0] - b[0]) * T.inv_area;
-@@ -3305,6 +4076,15 @@
-      * keeps 1/w finite. -0 stays behind the eye and is clipped, as on xemu. */
-     if (out->pos[3] == 0.0f && !signbit(out->pos[3]))
-         out->pos[3] = 1.0f;
+@@ -3274,6 +4046,31 @@
+     if (no_vsh < 0)
+         no_vsh = getenv("RECOMP_NO_VSH") != NULL;
+     return (s_gpu.xf_mode & 3) == 2 && !no_vsh;
++}
++
++/* What the hardware does to a program's position before it is drawn. */
++static void finish_program_vertex(Nv2aVshOutput *out)
++{
++    /* oPos.w == 0 comes from a program that never divided by w: x, y and z
++     * are already surface units. The hardware draws such a vertex (xemu
++     * clamps w away from zero, in front of the eye), but raster_xf_clipped
++     * would count it behind the eye. w = 1 draws it at the same place and
++     * keeps 1/w finite. -0 stays behind the eye and is clipped, as on xemu. */
++    if (out->pos[3] == 0.0f && !signbit(out->pos[3]))
++        out->pos[3] = 1.0f;
 +    /* Blood Wake carried patch: an infinite w is 2^64. The intro movies draw
 +     * a full-screen quad of pre-transformed vertices with rhw = 0, through
 +     * D3D's pass-through program, whose rcp makes w = +inf; dropped as "not
@@ -1316,17 +1334,49 @@
 +     * vertices are unchanged. */
 +    else if (isinf(out->pos[3]))
 +        out->pos[3] = out->pos[3] > 0.0f ? 18446744073709551616.0f : -18446744073709551616.0f;
-     /* The program's viewport is in logical pixels; the surface may be larger
-      * (anti-aliasing). */
-     out->pos[0] *= s_gpu.aa_sx;
-@@ -3321,54 +4101,19 @@
++    /* The program's viewport is in logical pixels; the surface may be larger
++     * (anti-aliasing). */
++    out->pos[0] *= s_gpu.aa_sx;
++    out->pos[1] *= s_gpu.aa_sy;
+ }
+ 
+ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -3298,17 +4095,7 @@
+     }
+     if (!nv2a_vsh_run((const float (*)[4])in, out))
+         return 0;
+-    /* oPos.w == 0 comes from a program that never divided by w: x, y and z
+-     * are already surface units. The hardware draws such a vertex (xemu
+-     * clamps w away from zero, in front of the eye), but raster_xf_clipped
+-     * would count it behind the eye. w = 1 draws it at the same place and
+-     * keeps 1/w finite. -0 stays behind the eye and is clipped, as on xemu. */
+-    if (out->pos[3] == 0.0f && !signbit(out->pos[3]))
+-        out->pos[3] = 1.0f;
+-    /* The program's viewport is in logical pixels; the surface may be larger
+-     * (anti-aliasing). */
+-    out->pos[0] *= s_gpu.aa_sx;
+-    out->pos[1] *= s_gpu.aa_sy;
++    finish_program_vertex(out);
+     return 1;
+ }
+ 
+@@ -3321,54 +4108,19 @@
      s_xf_o[2] = of[2];
  }
  
 -static void raster_batch_program(void)
 -{
 -    uint32_t i, n = s_gpu.idx_count;
--
++/* Blood Wake carried patch: a post-transform vertex cache, per batch. The
++ * loop below ran the vertex program once per INDEX, and an indexed mesh
++ * names each vertex several times; within one batch the same index gives the
++ * same output (the inputs, constants and program do not change), unless the
++ * program writes its own constants (CXT_WRITE), which bypasses the cache.
++ * BW_VCACHE=0 turns it off. */
++#define BW_VCACHE_N 65536u
++static uint32_t s_vc_stamp[BW_VCACHE_N], s_vc_slot[BW_VCACHE_N], s_vc_batch;
++static uint32_t s_bw_cxt_write;     /* the last _PROGRAM_CXT_WRITE_EN */
+ 
 -    if (!s_xf && !(s_xf = (Nv2aVshOutput *)calloc(NV_MAX_INDICES, sizeof *s_xf)))
 -        return;
 -    for (i = 0; i < n; i++)
@@ -1342,16 +1392,7 @@
 -        s_gpu.verts_program += n;
 -    } else {
 -        static int ftrace = -1;
-+/* Blood Wake carried patch: a post-transform vertex cache, per batch. The
-+ * loop below ran the vertex program once per INDEX, and an indexed mesh
-+ * names each vertex several times; within one batch the same index gives the
-+ * same output (the inputs, constants and program do not change), unless the
-+ * program writes its own constants (CXT_WRITE), which bypasses the cache.
-+ * BW_VCACHE=0 turns it off. */
-+#define BW_VCACHE_N 65536u
-+static uint32_t s_vc_stamp[BW_VCACHE_N], s_vc_slot[BW_VCACHE_N], s_vc_batch;
-+static uint32_t s_bw_cxt_write;     /* the last _PROGRAM_CXT_WRITE_EN */
- 
+-
 -        s_gpu.batches_ffp++;
 -        /* RECOMP_FFP_TRACE: the matrix and the first vertices of the first few
 -         * fixed-function batches, raw and transformed -- the one view that
@@ -1386,7 +1427,7 @@
      if (s_gpu.blend_enable) {
          uint32_t pair = s_gpu.blend_sfactor << 16 | (s_gpu.blend_dfactor & 0xFFFF);
          int j;
-@@ -3377,44 +4122,11 @@
+@@ -3377,27 +4129,1106 @@
          if (j == s_gpu.blend_npairs && j < 16)
              s_gpu.blend_pairs[s_gpu.blend_npairs++] = pair;
      }
@@ -1411,43 +1452,25 @@
 -                    continue;
 -                fetch_attr(at, s_gpu.idx[0], in);
 -                fprintf(stderr, "[VTRACE]   v%u off %08X type %u size %u"
--                        " stride %u = %g %g %g %g\n", i, at->offset, at->type,
--                        at->size, at->stride, in[0], in[1], in[2], in[3]);
--            }
--            {
--                static const uint32_t cs[] = {58, 59, 96, 97, 112, 113, 114, 115};
--                for (i = 0; i < 8; i++) {
--                    const float *c = nv2a_vsh_constant(cs[i]);
--                    fprintf(stderr, "[VTRACE]   c[%u] %g %g %g %g%c", cs[i],
--                            c[0], c[1], c[2], c[3], 10);
--                }
--            }
--            for (i = 0; i < 3; i++)
--                fprintf(stderr, "[VTRACE]   out%u pos %g %g %g %g\n", i,
--                        s_xf[i].pos[0], s_xf[i].pos[1], s_xf[i].pos[2],
--                        s_xf[i].pos[3]);
--        }
--    }
 +}
 +
 +static void note_xf_formats(void)
 +{
 +    uint32_t i;
-     for (i = 0; i < NV2A_VSH_INPUTS; i++) {
-         const VertexAttr *at = &s_gpu.attr[i];
-         uint32_t f = at->type | (at->size << 4) | (i << 8), j;
-@@ -3427,13 +4139,1005 @@
-     }
-     if (s_gpu.texs[0].valid)
-         note_texture_use();
++    for (i = 0; i < NV2A_VSH_INPUTS; i++) {
++        const VertexAttr *at = &s_gpu.attr[i];
++        uint32_t f = at->type | (at->size << 4) | (i << 8), j;
++        if (!at->size || !at->stride)
++            continue;
++        for (j = 0; j < (uint32_t)s_gpu.xf_nfmt && s_gpu.xf_fmt[j] != f; j++)
++            ;
++        if (j == (uint32_t)s_gpu.xf_nfmt && s_gpu.xf_nfmt < 16)
++            s_gpu.xf_fmt[s_gpu.xf_nfmt++] = f;
++    }
++    if (s_gpu.texs[0].valid)
++        note_texture_use();
 +}
- 
--    switch (s_gpu.prim) {
--    case NV_PRIM_TRIANGLES:
--        for (i = 0; i + 2 < n; i += 3)
--            raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+2]);
--        break;
--    case NV_PRIM_TRIANGLE_STRIP:
++
 +/* Blood Wake carried patch: vertex programs on the GPU (bw_backend_ext.h,
 + * draw_vsh). The interpreter was 42% of this thread's time in a mission
 + * (BW_PROFILE, ANALYSIS.md). With a back end that offers draw_vsh, a program
@@ -2311,6 +2334,119 @@
 +    }
 +}
 +
++#if BW_VSH_LANES
++/* Blood Wake carried patch: a program batch, BW_VSH_LANES vertices at a time
++ * (bw_vsh_batch.h). The same vertices as the loop in raster_batch_program, to
++ * the same places in s_xf, with only the inputs the program reads fetched. */
++static void transform_lanes(BwVshReg *in, uint32_t inputs, const uint32_t *idx,
++                            const uint32_t *slot, uint32_t n)
++{
++    uint32_t a, l, k;
++
++    for (a = 0; a < NV2A_VSH_INPUTS; a++) {
++        float v[4], t[4][BW_VSH_LANES];
++        /* An input with no array was filled once for the batch. */
++        if (!(inputs & (1u << a)) || !s_gpu.attr[a].size)
++            continue;
++        memset(t, 0, sizeof t);
++        for (l = 0; l < n; l++) {
++            fetch_attr(&s_gpu.attr[a], idx[l], v);     /* absent: 0,0,0,1 */
++            for (k = 0; k < 4; k++)
++                t[k][l] = v[k];
++        }
++        memcpy(in[a], t, sizeof t);
++    }
++    bw_vsh_batch_run((const BwVshReg *)in, n, s_xf, slot);
++    for (l = 0; l < n; l++)
++        finish_program_vertex(&s_xf[slot[l]]);
++}
++
++static int same_vertex(const Nv2aVshOutput *a, const Nv2aVshOutput *b)
++{
++    const float *x = (const float *)a, *y = (const float *)b;
++    size_t i;
++    for (i = 0; i < sizeof *a / sizeof *x; i++)
++        if (memcmp(&x[i], &y[i], sizeof *x) && !(x[i] != x[i] && y[i] != y[i]))
++            return 0;
++    return 1;
++}
++
++/* RECOMP_VSH_CHECK=1: the vertex again on its own, which must not differ. */
++static void check_lanes(uint32_t i)
++{
++    static unsigned long long checked;
++    static unsigned told;
++    Nv2aVshOutput ref;
++
++    if (!transform_vertex(s_gpu.idx[i], &ref) || !same_vertex(&ref, &s_xf[i])) {
++        if (told++ < 16)
++            fprintf(stderr, "[VSH-CHECK] batch differs: index %u pos %g %g %g %g,"
++                    " alone %g %g %g %g\n", s_gpu.idx[i], s_xf[i].pos[0], s_xf[i].pos[1],
++                    s_xf[i].pos[2], s_xf[i].pos[3], ref.pos[0], ref.pos[1], ref.pos[2],
++                    ref.pos[3]);
++        s_xf[i] = ref;
++    }
++    ++checked;
++    if ((checked & (checked - 1)) == 0 && checked >= 1024)
++        fprintf(stderr, "[VSH-CHECK] %llu vertices from batches, %u differ\n", checked, told);
++}
++
++/* Returns 0, with nothing done, if the batch has to go one vertex at a time. */
++static int transform_batch(uint32_t n, int use_cache)
++{
++    static BwVshReg in[NV2A_VSH_INPUTS];
++    static int on = -1, check;
++    uint32_t idx[BW_VSH_LANES], slot[BW_VSH_LANES], inputs, held = 0, i, a, k, l;
++
++    if (on < 0) {
++        const char *e = getenv("BW_VSH_BATCH"), *c = getenv("RECOMP_VSH_CHECK");
++        on = !(e && e[0] == '0');
++        check = c && c[0] == '1';
++    }
++    /* A point's size is read back after each vertex: bw_point_size. */
++    if (!on || !batch_uses_program() || s_gpu.prim == NV_PRIM_POINTS
++        || !bw_vsh_batch_begin(&inputs))
++        return 0;
++    for (a = 0; a < NV2A_VSH_INPUTS; a++)          /* as transform_vertex */
++        if ((inputs & (1u << a)) && !s_gpu.attr[a].size)
++            for (k = 0; k < 4; k++)
++                for (l = 0; l < BW_VSH_LANES; l++)
++                    in[a][k][l] = s_gpu.imm_attr[a][k];
++
++    for (i = 0; i < n; i++) {
++        uint32_t ix = s_gpu.idx[i];
++        if (use_cache && ix < BW_VCACHE_N) {
++            if (s_vc_stamp[ix] == s_vc_batch)
++                continue;                          /* a repeat: copied below */
++            s_vc_stamp[ix] = s_vc_batch;
++            s_vc_slot[ix] = i;
++        }
++        idx[held] = ix;
++        slot[held] = i;
++        if (++held == BW_VSH_LANES) {
++            transform_lanes(in, inputs, idx, slot, held);
++            held = 0;
++        }
++    }
++    if (held)
++        transform_lanes(in, inputs, idx, slot, held);
++    for (i = 0; i < n; i++) {
++        uint32_t ix = s_gpu.idx[i];
++        if (use_cache && ix < BW_VCACHE_N && s_vc_slot[ix] != i)
++            s_xf[i] = s_xf[s_vc_slot[ix]];
++        else if (check)
++            check_lanes(i);
++    }
++    return 1;
++}
++#else
++static int transform_batch(uint32_t n, int use_cache)
++{
++    (void)n; (void)use_cache;
++    return 0;
++}
++#endif
++
 +static void raster_batch_program(void)
 +{
 +    uint32_t i, n = s_gpu.idx_count;
@@ -2338,7 +2474,7 @@
 +        memset(s_vc_stamp, 0, sizeof s_vc_stamp);
 +        s_vc_batch = 1;
 +    }
-+    for (i = 0; i < n; i++) {
++    for (i = transform_batch(n, use_cache) ? n : 0; i < n; i++) {
 +        uint32_t idx = s_gpu.idx[i];
 +        if (use_cache && idx < BW_VCACHE_N && s_vc_stamp[idx] == s_vc_batch) {
 +            s_xf[i] = s_xf[s_vc_slot[idx]];
@@ -2416,31 +2552,33 @@
 +                    continue;
 +                fetch_attr(at, s_gpu.idx[0], in);
 +                fprintf(stderr, "[VTRACE]   v%u off %08X type %u size %u"
-+                        " stride %u = %g %g %g %g\n", i, at->offset, at->type,
-+                        at->size, at->stride, in[0], in[1], in[2], in[3]);
-+            }
-+            {
-+                static const uint32_t cs[] = {58, 59, 96, 97, 112, 113, 114, 115};
-+                for (i = 0; i < 8; i++) {
-+                    const float *c = nv2a_vsh_constant(cs[i]);
-+                    fprintf(stderr, "[VTRACE]   c[%u] %g %g %g %g%c", cs[i],
-+                            c[0], c[1], c[2], c[3], 10);
-+                }
-+            }
-+            for (i = 0; i < 3; i++)
-+                fprintf(stderr, "[VTRACE]   out%u pos %g %g %g %g\n", i,
-+                        s_xf[i].pos[0], s_xf[i].pos[1], s_xf[i].pos[2],
-+                        s_xf[i].pos[3]);
-+        }
-+    }
+                         " stride %u = %g %g %g %g\n", i, at->offset, at->type,
+                         at->size, at->stride, in[0], in[1], in[2], in[3]);
+             }
+@@ -3415,18 +5246,7 @@
+                         s_xf[i].pos[3]);
+         }
+     }
+-    for (i = 0; i < NV2A_VSH_INPUTS; i++) {
+-        const VertexAttr *at = &s_gpu.attr[i];
+-        uint32_t f = at->type | (at->size << 4) | (i << 8), j;
+-        if (!at->size || !at->stride)
+-            continue;
+-        for (j = 0; j < (uint32_t)s_gpu.xf_nfmt && s_gpu.xf_fmt[j] != f; j++)
+-            ;
+-        if (j == (uint32_t)s_gpu.xf_nfmt && s_gpu.xf_nfmt < 16)
+-            s_gpu.xf_fmt[s_gpu.xf_nfmt++] = f;
+-    }
+-    if (s_gpu.texs[0].valid)
+-        note_texture_use();
 +    note_xf_formats();
-+
-+    switch (s_gpu.prim) {
-+    case NV_PRIM_TRIANGLES:
-+        for (i = 0; i + 2 < n; i += 3)
-+            raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+2]);
-+        break;
-+    case NV_PRIM_TRIANGLE_STRIP:
+ 
+     switch (s_gpu.prim) {
+     case NV_PRIM_TRIANGLES:
+@@ -3434,6 +5254,10 @@
+             raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+2]);
+         break;
+     case NV_PRIM_TRIANGLE_STRIP:
 +        /* Blood Wake (carried patch): every other strip triangle swaps its
 +         * first two vertices, so the whole strip keeps one winding -- what
 +         * back-face culling on the GPU path tests (bw_d3d11.c). The CPU
@@ -2448,7 +2586,7 @@
          for (i = 0; i + 2 < n; i++) {
              if ((i & 1) && strip_alt_winding())
                  raster_xf_clipped(&s_xf[i+1], &s_xf[i], &s_xf[i+2]);
-@@ -3458,13 +5162,20 @@
+@@ -3458,13 +5282,20 @@
              raster_xf_clipped(&s_xf[i], &s_xf[i+3], &s_xf[i+2]);
          }
          break;
@@ -2470,7 +2608,7 @@
  }
  
  static void raster_batch(void)
-@@ -3473,7 +5184,9 @@
+@@ -3473,7 +5304,9 @@
      uint32_t before = s_gpu.tris_drawn;
      int textured = 0;
  
@@ -2481,7 +2619,7 @@
          return;
      if (batch_uses_program() || batch_is_ffp()) {
          raster_batch_program();
-@@ -3481,8 +5194,10 @@
+@@ -3481,8 +5314,10 @@
      }
      if (!batch_is_screen_space()) {
          s_gpu.batches_untransformed++;
@@ -2492,7 +2630,7 @@
  
      /* Count why, once per batch: the texture stage cannot change inside one. */
      {
-@@ -3506,6 +5221,7 @@
+@@ -3506,6 +5341,7 @@
                             vertex_color(s_gpu.idx[i]));
          break;
      case NV_PRIM_TRIANGLE_STRIP:
@@ -2500,7 +2638,7 @@
          for (i = 0; i + 2 < s_gpu.idx_count; i++) {
              if ((i & 1) && strip_alt_winding())
                  raster_indexed(s_gpu.idx[i+1], s_gpu.idx[i], s_gpu.idx[i+2],
-@@ -3560,7 +5276,7 @@
+@@ -3560,7 +5396,7 @@
       * triangles went down correctly just before it. A few frames that actually
       * contain geometry are worth more than any number of clears. */
      if (s_gpu.tris_drawn != before && s_drawn_dumps < FB_DUMP_AFTER_DRAW
@@ -2509,10 +2647,13 @@
          s_drawn_dumps++;
          dump_surface_bmp();
      }
-@@ -3607,6 +5323,55 @@
-     }
- }
- 
+@@ -3604,6 +5440,55 @@
+         fclose(f);
+         s_ftrace = 2;
+         fprintf(stderr, "[FTRACE] frame begins (flip %u)\n", s_gpu.flips);
++    }
++}
++
 +/* Blood Wake: BW_GPU_AUDIT. One record per batch, after it was routed: the
 + * audit decodes the rest from the register mirror (src/gpu/bw_gpu_audit.c). */
 +static void bw_audit_batch(void)
@@ -2559,13 +2700,10 @@
 +            }
 +            fputc('\n', stderr);
 +        }
-+    }
-+}
-+
- static void draw_primitive(void)
- {
-     float v[4];
-@@ -3614,6 +5379,7 @@
+     }
+ }
+ 
+@@ -3614,6 +5499,7 @@
  
      if (!s_gpu.prim || !s_gpu.idx_count)
          return;
@@ -2573,7 +2711,7 @@
      s_gpu.draws++;
      if ((s_gpu.draws % 200) == 0)
          fprintf(stderr, "  [GPU] draw #%u\n", s_gpu.draws);
-@@ -3639,6 +5405,8 @@
+@@ -3639,6 +5525,8 @@
          uint32_t t0 = s_gpu.tris_drawn;
          uint64_t p0 = s_gpu.pixels;
          raster_batch();
@@ -2582,7 +2720,7 @@
          if (s_ftrace == 2) {
              fprintf(stderr, "[FTRACE] %s prim %u n %u surf %08X %ux%u+%u+%u"
                      " pitch %u | tex %s %08X %ux%u fmt %02X | blend %u %X/%X"
-@@ -3687,7 +5455,13 @@
+@@ -3687,7 +5575,13 @@
          }
      }
  
@@ -2597,7 +2735,7 @@
          static int shown;
          if (shown++ < 6) {
              fprintf(stderr, "  [GPU] prim %u, %u indices, pos attr:"
-@@ -4062,6 +5836,370 @@
+@@ -4062,6 +5956,370 @@
   * walks nothing, leaves DMA_GET behind PUT and the PFB flush unacknowledged.
   * Both run on the ack thread, so the state needs no lock. */
  static XboxFlipHold s_flip_hold;
@@ -2968,7 +3106,7 @@
  static uint32_t s_vbl_count;        /* the vblank count last seen to move */
  static uint64_t s_vbl_moved_ns;
  /* The vblank count when the walk that reaches a FLIP_STALL began, which is
-@@ -4074,7 +6212,7 @@
+@@ -4074,7 +6332,7 @@
  
  void nv2a_pb_exec_walk_begin(void)
  {
@@ -2977,7 +3115,7 @@
  }
  
  /* RECOMP_FLIP_PACING: unset or 0 off (flips complete at once and frame
-@@ -4108,7 +6246,12 @@
+@@ -4108,7 +6366,12 @@
   * would only ever end on its timeout. */
  static uint32_t flip_clock(uint64_t now_ns, int *ok)
  {
@@ -2991,7 +3129,7 @@
      if (c != s_vbl_count) {
          s_vbl_count = c;
          s_vbl_moved_ns = now_ns;
-@@ -4128,7 +6271,10 @@
+@@ -4128,7 +6391,10 @@
          return 0;
      now = xbox_HostNowNs();
      c = flip_clock(now, &ok);
@@ -3003,7 +3141,7 @@
  }
  
  /* The hold's line in the periodic [GPU] report, then reset. */
-@@ -4147,17 +6293,194 @@
+@@ -4147,17 +6413,194 @@
      h->held_ns = 0;
  }
  
@@ -3207,7 +3345,7 @@
  int nv2a_pb_exec_constant_word(uint32_t method, uint32_t param)
  {
      static int on = -1;
-@@ -4175,13 +6498,23 @@
+@@ -4175,13 +6618,23 @@
  
  void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
  {
@@ -3235,7 +3373,7 @@
      }
      if (!s_exec_inited) {
          s_exec_inited = 1;
-@@ -4271,7 +6604,7 @@
+@@ -4271,7 +6724,7 @@
  
          if (!r)
              return;
@@ -3244,7 +3382,7 @@
              uint32_t va = xbox_Nv2aFenceWordVa();
  
              if (va) {
-@@ -4340,6 +6673,8 @@
+@@ -4340,6 +6793,8 @@
          break;
      case 0x1E70: s_gpu.rc.stage_program = param; break;
      case 0x17F8: s_gpu.clip_plane_mode = param; break;
@@ -3253,7 +3391,7 @@
  
      /* Alpha test and fog. */
      case 0x0300: s_gpu.alpha_test = param; break;
-@@ -4386,6 +6721,11 @@
+@@ -4386,6 +6841,11 @@
              fprintf(stderr, "[FTRACE] clear %X surf %08X %ux%u colour %08X%c",
                      param, s_gpu.color_offset, s_gpu.clip_w, s_gpu.clip_h,
                      s_gpu.clear_color, 10);
@@ -3265,7 +3403,7 @@
          clear_surface(param);
          if (param & 0x01)                         /* Z */
              zbuf_clear();
-@@ -4393,11 +6733,33 @@
+@@ -4393,11 +6853,33 @@
  
      case NV097_SET_BEGIN_END:
          if (param) {
@@ -3299,7 +3437,7 @@
              /* Three ways a batch can have arrived, and only one is in use at
               * a time: vertices completed by SET_VERTEX4F, a payload written
               * with INLINE_ARRAY, or indices into the title's own arrays. */
-@@ -4408,6 +6770,7 @@
+@@ -4408,6 +6890,7 @@
              else
                  draw_primitive();
              s_gpu.prim = 0;
@@ -3307,7 +3445,7 @@
              s_gpu.inline_count = 0;
              s_gpu.imm_count = 0;
          }
-@@ -4442,6 +6805,7 @@
+@@ -4442,6 +6925,7 @@
  
      case NV097_ARRAY_ELEMENT16:
          /* Two 16-bit indices per parameter word. */
@@ -3315,7 +3453,7 @@
          if (s_gpu.prim && s_gpu.idx_count + 2 <= NV_MAX_INDICES) {
              s_gpu.idx[s_gpu.idx_count++] = (uint16_t)(param & 0xFFFF);
              s_gpu.idx[s_gpu.idx_count++] = (uint16_t)(param >> 16);
-@@ -4453,16 +6817,31 @@
+@@ -4453,16 +6937,31 @@
              s_gpu.idx[s_gpu.idx_count++] = param;
          break;
      case NV097_NO_OPERATION:
@@ -3349,7 +3487,7 @@
          return;
  
      case NV097_SET_FLIP_READ:
-@@ -4496,12 +6875,19 @@
+@@ -4496,12 +6995,19 @@
           * host frame, and that time counts against the hold. */
          uint64_t stall_ns = xbox_HostNowNs();
          int clock_ok;
@@ -3369,7 +3507,7 @@
          /* The stall ends when the buffer being read is the one just finished.
           * There is no scanout here to wait for, so that is now; when the
           * title may go on is the flip hold's (below). */
-@@ -4509,8 +6895,12 @@
+@@ -4509,8 +7015,12 @@
          /* And this is a completed swap, which is what a title's own swap
           * counter counts -- see xbox_Nv2aFrameCounterFlip. */
          xbox_Nv2aFrameCounterFlip();
@@ -3384,7 +3522,7 @@
          /* Hand the window a copy of the frame just finished.
           *
           * The buffer the title has finished is the one the last batch drew
-@@ -4525,18 +6915,32 @@
+@@ -4525,18 +7035,32 @@
              xbox_FramebufferWindowFrameStats(s_gpu.draws - draws_at_flip);
              draws_at_flip = s_gpu.draws;
          }
@@ -3423,7 +3561,7 @@
          {
              /* RECOMP_FB_DUMP_FLIPS: dump every presented frame, not one per
               * report -- a consecutive sequence, which is what a headless
-@@ -4554,13 +6958,24 @@
+@@ -4554,13 +7078,24 @@
                      if (f) { fclose(f); on = 1; }
                  }
                  s_flip_dumping = on;
@@ -3450,7 +3588,7 @@
  
          if (verbose) {
              static unsigned n;
-@@ -4580,9 +6995,19 @@
+@@ -4580,9 +7115,19 @@
           * early. */
          if (nv2a_pb_exec_flip_pacing()) {
              extern int nv2a_pb_scan_in_call(void);
@@ -3470,7 +3608,7 @@
          return;
      }
  
-@@ -4591,13 +7016,16 @@
+@@ -4591,13 +7136,16 @@
          s_gpu.xf_mode = param;
          break;
      case 0x1E98:                                  /* _PROGRAM_CXT_WRITE_EN */
@@ -3487,7 +3625,7 @@
          break;
      case 0x1EA4:                                  /* _CONSTANT_LOAD */
          nv2a_vsh_set_constant_load(param);
-@@ -4673,6 +7101,7 @@
+@@ -4673,6 +7221,7 @@
          }
          if (method >= 0x0B00 && method < 0x0B80) {    /* TRANSFORM_PROGRAM(i) */
              nv2a_vsh_program_word(param);
@@ -3495,7 +3633,7 @@
              break;
          }
          if (method >= 0x0B80 && method < 0x0C00) {    /* TRANSFORM_CONSTANT(i) */
-@@ -4874,16 +7303,16 @@
+@@ -4874,16 +7423,16 @@
      int i, j;
  
      {
@@ -3518,7 +3656,7 @@
      }
      flip_hold_report();
      fprintf(stderr, "[GPU] surface 0x%08X pitch %u clip %ux%u+%u+%u"
-@@ -4895,9 +7324,26 @@
+@@ -4895,9 +7444,26 @@
                      " x %.1f..%.1f  y %.1f..%.1f\n",
              s_gpu.draws, s_gpu.nonzero_draws, s_gpu.verts,
              s_gpu.min_x, s_gpu.max_x, s_gpu.min_y, s_gpu.max_y);
@@ -3546,7 +3684,7 @@
          dump_surface_bmp();
  
      /* Drawn and skipped separately: "nothing appeared" and "every batch needed
-@@ -4938,6 +7384,11 @@
+@@ -4938,6 +7504,11 @@
              fprintf(stderr, " v%u:%u/%u", s_gpu.xf_fmt[j] >> 8,
                      s_gpu.xf_fmt[j] & 15, (s_gpu.xf_fmt[j] >> 4) & 15);
          fprintf(stderr, "\n");
@@ -3558,7 +3696,7 @@
      }
  
      /* And of the batches that did rasterise, how many sampled anything. A menu
-@@ -5001,3 +7452,13 @@
+@@ -5001,3 +7572,13 @@
          s_unhandled_slot[(s_unhandled[i].method & 0x1FFC) / 4] = (uint16_t)(i + 1);
      fflush(stderr);
  }

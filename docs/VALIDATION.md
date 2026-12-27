@@ -619,6 +619,7 @@ Change the folder name for the others:
 | `hook_portability` | Water markers and replaced game functions |
 | `support_port` | Settings, editions and shared support code |
 | `gpu_capture` | The synthetic capture and replay fixture |
+| `vertex_programs` | Vertex programs run on many vertices at once, against one at a time. `bw_vertex_programs_test time` prints how long each takes. |
 
 Run the Python tests:
 

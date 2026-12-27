@@ -45,6 +45,7 @@
  * Morton order, not a second one that can disagree with it. */
 #include "../d3d/d3d8_swizzle.h"
 #include "nv2a_vsh_interp.h"
+#include "bw_vsh_batch.h"
 #include "nv2a_combiner.h"
 #include "nv2a_backend.h"
 #include "bw_backend_ext.h"   /* Blood Wake carried patch: extended back end */
@@ -4047,6 +4048,31 @@ static int batch_uses_program(void)
     return (s_gpu.xf_mode & 3) == 2 && !no_vsh;
 }
 
+/* What the hardware does to a program's position before it is drawn. */
+static void finish_program_vertex(Nv2aVshOutput *out)
+{
+    /* oPos.w == 0 comes from a program that never divided by w: x, y and z
+     * are already surface units. The hardware draws such a vertex (xemu
+     * clamps w away from zero, in front of the eye), but raster_xf_clipped
+     * would count it behind the eye. w = 1 draws it at the same place and
+     * keeps 1/w finite. -0 stays behind the eye and is clipped, as on xemu. */
+    if (out->pos[3] == 0.0f && !signbit(out->pos[3]))
+        out->pos[3] = 1.0f;
+    /* Blood Wake carried patch: an infinite w is 2^64. The intro movies draw
+     * a full-screen quad of pre-transformed vertices with rhw = 0, through
+     * D3D's pass-through program, whose rcp makes w = +inf; dropped as "not
+     * finite", every other movie frame came out black. xemu clamps oPos.w to
+     * [2^-64, 2^64] (clampAwayZeroInf, vsh-prog.c), which is how the console
+     * draws it (inferred); only the infinite case is taken here, so finite
+     * vertices are unchanged. */
+    else if (isinf(out->pos[3]))
+        out->pos[3] = out->pos[3] > 0.0f ? 18446744073709551616.0f : -18446744073709551616.0f;
+    /* The program's viewport is in logical pixels; the surface may be larger
+     * (anti-aliasing). */
+    out->pos[0] *= s_gpu.aa_sx;
+    out->pos[1] *= s_gpu.aa_sy;
+}
+
 static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
 {
     float in[NV2A_VSH_INPUTS][4];
@@ -4069,26 +4095,7 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
     }
     if (!nv2a_vsh_run((const float (*)[4])in, out))
         return 0;
-    /* oPos.w == 0 comes from a program that never divided by w: x, y and z
-     * are already surface units. The hardware draws such a vertex (xemu
-     * clamps w away from zero, in front of the eye), but raster_xf_clipped
-     * would count it behind the eye. w = 1 draws it at the same place and
-     * keeps 1/w finite. -0 stays behind the eye and is clipped, as on xemu. */
-    if (out->pos[3] == 0.0f && !signbit(out->pos[3]))
-        out->pos[3] = 1.0f;
-    /* Blood Wake carried patch: an infinite w is 2^64. The intro movies draw
-     * a full-screen quad of pre-transformed vertices with rhw = 0, through
-     * D3D's pass-through program, whose rcp makes w = +inf; dropped as "not
-     * finite", every other movie frame came out black. xemu clamps oPos.w to
-     * [2^-64, 2^64] (clampAwayZeroInf, vsh-prog.c), which is how the console
-     * draws it (inferred); only the infinite case is taken here, so finite
-     * vertices are unchanged. */
-    else if (isinf(out->pos[3]))
-        out->pos[3] = out->pos[3] > 0.0f ? 18446744073709551616.0f : -18446744073709551616.0f;
-    /* The program's viewport is in logical pixels; the surface may be larger
-     * (anti-aliasing). */
-    out->pos[0] *= s_gpu.aa_sx;
-    out->pos[1] *= s_gpu.aa_sy;
+    finish_program_vertex(out);
     return 1;
 }
 
@@ -5004,6 +5011,119 @@ static void bw_draw_points(uint32_t n)
     }
 }
 
+#if BW_VSH_LANES
+/* Blood Wake carried patch: a program batch, BW_VSH_LANES vertices at a time
+ * (bw_vsh_batch.h). The same vertices as the loop in raster_batch_program, to
+ * the same places in s_xf, with only the inputs the program reads fetched. */
+static void transform_lanes(BwVshReg *in, uint32_t inputs, const uint32_t *idx,
+                            const uint32_t *slot, uint32_t n)
+{
+    uint32_t a, l, k;
+
+    for (a = 0; a < NV2A_VSH_INPUTS; a++) {
+        float v[4], t[4][BW_VSH_LANES];
+        /* An input with no array was filled once for the batch. */
+        if (!(inputs & (1u << a)) || !s_gpu.attr[a].size)
+            continue;
+        memset(t, 0, sizeof t);
+        for (l = 0; l < n; l++) {
+            fetch_attr(&s_gpu.attr[a], idx[l], v);     /* absent: 0,0,0,1 */
+            for (k = 0; k < 4; k++)
+                t[k][l] = v[k];
+        }
+        memcpy(in[a], t, sizeof t);
+    }
+    bw_vsh_batch_run((const BwVshReg *)in, n, s_xf, slot);
+    for (l = 0; l < n; l++)
+        finish_program_vertex(&s_xf[slot[l]]);
+}
+
+static int same_vertex(const Nv2aVshOutput *a, const Nv2aVshOutput *b)
+{
+    const float *x = (const float *)a, *y = (const float *)b;
+    size_t i;
+    for (i = 0; i < sizeof *a / sizeof *x; i++)
+        if (memcmp(&x[i], &y[i], sizeof *x) && !(x[i] != x[i] && y[i] != y[i]))
+            return 0;
+    return 1;
+}
+
+/* RECOMP_VSH_CHECK=1: the vertex again on its own, which must not differ. */
+static void check_lanes(uint32_t i)
+{
+    static unsigned long long checked;
+    static unsigned told;
+    Nv2aVshOutput ref;
+
+    if (!transform_vertex(s_gpu.idx[i], &ref) || !same_vertex(&ref, &s_xf[i])) {
+        if (told++ < 16)
+            fprintf(stderr, "[VSH-CHECK] batch differs: index %u pos %g %g %g %g,"
+                    " alone %g %g %g %g\n", s_gpu.idx[i], s_xf[i].pos[0], s_xf[i].pos[1],
+                    s_xf[i].pos[2], s_xf[i].pos[3], ref.pos[0], ref.pos[1], ref.pos[2],
+                    ref.pos[3]);
+        s_xf[i] = ref;
+    }
+    ++checked;
+    if ((checked & (checked - 1)) == 0 && checked >= 1024)
+        fprintf(stderr, "[VSH-CHECK] %llu vertices from batches, %u differ\n", checked, told);
+}
+
+/* Returns 0, with nothing done, if the batch has to go one vertex at a time. */
+static int transform_batch(uint32_t n, int use_cache)
+{
+    static BwVshReg in[NV2A_VSH_INPUTS];
+    static int on = -1, check;
+    uint32_t idx[BW_VSH_LANES], slot[BW_VSH_LANES], inputs, held = 0, i, a, k, l;
+
+    if (on < 0) {
+        const char *e = getenv("BW_VSH_BATCH"), *c = getenv("RECOMP_VSH_CHECK");
+        on = !(e && e[0] == '0');
+        check = c && c[0] == '1';
+    }
+    /* A point's size is read back after each vertex: bw_point_size. */
+    if (!on || !batch_uses_program() || s_gpu.prim == NV_PRIM_POINTS
+        || !bw_vsh_batch_begin(&inputs))
+        return 0;
+    for (a = 0; a < NV2A_VSH_INPUTS; a++)          /* as transform_vertex */
+        if ((inputs & (1u << a)) && !s_gpu.attr[a].size)
+            for (k = 0; k < 4; k++)
+                for (l = 0; l < BW_VSH_LANES; l++)
+                    in[a][k][l] = s_gpu.imm_attr[a][k];
+
+    for (i = 0; i < n; i++) {
+        uint32_t ix = s_gpu.idx[i];
+        if (use_cache && ix < BW_VCACHE_N) {
+            if (s_vc_stamp[ix] == s_vc_batch)
+                continue;                          /* a repeat: copied below */
+            s_vc_stamp[ix] = s_vc_batch;
+            s_vc_slot[ix] = i;
+        }
+        idx[held] = ix;
+        slot[held] = i;
+        if (++held == BW_VSH_LANES) {
+            transform_lanes(in, inputs, idx, slot, held);
+            held = 0;
+        }
+    }
+    if (held)
+        transform_lanes(in, inputs, idx, slot, held);
+    for (i = 0; i < n; i++) {
+        uint32_t ix = s_gpu.idx[i];
+        if (use_cache && ix < BW_VCACHE_N && s_vc_slot[ix] != i)
+            s_xf[i] = s_xf[s_vc_slot[ix]];
+        else if (check)
+            check_lanes(i);
+    }
+    return 1;
+}
+#else
+static int transform_batch(uint32_t n, int use_cache)
+{
+    (void)n; (void)use_cache;
+    return 0;
+}
+#endif
+
 static void raster_batch_program(void)
 {
     uint32_t i, n = s_gpu.idx_count;
@@ -5031,7 +5151,7 @@ static void raster_batch_program(void)
         memset(s_vc_stamp, 0, sizeof s_vc_stamp);
         s_vc_batch = 1;
     }
-    for (i = 0; i < n; i++) {
+    for (i = transform_batch(n, use_cache) ? n : 0; i < n; i++) {
         uint32_t idx = s_gpu.idx[i];
         if (use_cache && idx < BW_VCACHE_N && s_vc_stamp[idx] == s_vc_batch) {
             s_xf[i] = s_xf[s_vc_slot[idx]];

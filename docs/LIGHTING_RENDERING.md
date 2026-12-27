@@ -193,7 +193,11 @@ program, constants, raw inputs, and indices to a backend that implements
 `draw_vsh`. The DX11 backend uses that option. The Metal backend currently
 registers only `metal_draw_extended`; its `draw_vsh`, readback, and raw-input
 callbacks are null. Apple Silicon therefore runs the title's vertex programs
-on the CPU and sends only their post-transform outputs to Metal.
+on the CPU and sends only their post-transform outputs to Metal. It runs each
+program on 16 vertices at a time
+([`bw_vsh_batch.h`](../src/toolkit_patches/kernel/bw_vsh_batch.h)). Points,
+programs that write their own constants, and programs without a final
+instruction still go one vertex at a time.
 
 Porting GPU vertex-program execution to Metal is a valid performance and
 architecture project. By itself it would still emulate the title's program;
@@ -484,7 +488,9 @@ to prove which current fidelity gaps affect Blood Wake.
    material routing, normal transforms, and any implemented specular/spot
    behavior.
 3. Decide independently whether a Metal `draw_vsh` path is justified by CPU
-   measurements.
+   measurements. Running programs in batches on the CPU removed the miss that
+   was measured; see
+   [the evidence](performance/EVIDENCE.md#vertex-programs-in-batches).
 4. Add stable pass markers at validated title boundaries for shadow, opaque
    scene, transparent scene, water, and HUD work as each is proven.
 

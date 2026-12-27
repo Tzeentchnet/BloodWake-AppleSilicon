@@ -87,7 +87,7 @@ temperature evidence when privileged telemetry is available.
 | PERF-021 | Evaluate exact lower-read quincunx resolves | `[x]` | PERF-020 |
 | PERF-022 | Consolidate multi-target submissions | `[x]` | PERF-020 |
 | PERF-023 | Re-evaluate the bounded in-flight depth | `[x]` | PERF-022 |
-| PERF-024 | Attribute remaining CPU vertex/draw cost if broader workloads miss | `[!]` | PERF-023, PERF-038 |
+| PERF-024 | Attribute remaining CPU vertex/draw cost if broader workloads miss | `[x]` | PERF-023, PERF-038 |
 | PERF-025 | Port justified NV2A vertex programs to Metal | `[!]` | PERF-024 |
 | PERF-026 | Repeat Native 4x/60 acceptance matrix | `[x]` | PERF-023 |
 | PERF-027 | Reconcile product documentation and defaults | `[x]` | PERF-026 |
@@ -386,9 +386,13 @@ feedback check.
   GPU-private.
 - [x] Reject a material submission/input-latency regression. Exact-default
   steady-state submission-latency p95 remained 15.23-15.50 ms.
-- [!] Defer CPU vertex/draw attribution and a `draw_vsh` Metal port while the
-  representative target clears its budget. Resume only if broader mission
-  evidence identifies a CPU-bound miss.
+- [x] Attribute the CPU-bound miss found in busy mission scenes outside the
+  PERF-038 matrix: the NV2A thread spent about 60% of its time interpreting
+  vertex programs one vertex at a time.
+- [x] Run those programs on 16 vertices at a time on the CPU, with the same
+  results bit for bit ([evidence](EVIDENCE.md#vertex-programs-in-batches)).
+- [!] Defer a `draw_vsh` Metal port. With the batches, vertex programs are no
+  longer the largest part of that thread's work in the scenes measured.
 
 ### Final acceptance: PERF-026 and PERF-027
 
@@ -708,7 +712,7 @@ PERF-038 runtime gates:
   Metal-error comparisons for each applicable workload.
 - [!] Retain approved paired power/temperature/clock/memory telemetry, or an
   explicit privilege/sampler gap, without treating a gap as a pass.
-- [!] Classify every miss before activating PERF-024 or PERF-039.
+- [!] Classify every miss before activating PERF-025 or PERF-039.
 
 Collection is currently blocked rather than silently reduced: PERF-033 and
 PERF-036 do not pass their strict prerequisites, five workload seeds are
@@ -718,7 +722,8 @@ control evidence is not substituted for the required six-workload matrix.
 
 ### Conditional headroom and closure: PERF-024, PERF-025, PERF-039, PERF-040
 
-PERF-024/PERF-025 activate only for a CPU-bound matrix miss. Attribute vertex
+PERF-024 was done early, for a CPU-bound miss outside the matrix. PERF-025
+still activates only for a CPU-bound matrix miss. Attribute vertex
 fetch, fixed-function transform/lighting, NV2A vertex-program interpretation,
 draw preparation, and submission before porting `draw_vsh`. Any Metal port
 must retain exact CPU comparison, bounded pipeline compilation, unsupported

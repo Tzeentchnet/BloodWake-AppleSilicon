@@ -451,6 +451,9 @@ bw_carried_patch(xbox_kernel "src/kernel/nv2a_pb_exec.c"
 # Point sprites: the vertex-program interpreter hands out the program's point
 # size (oPts), which it computed and dropped, so the executor can draw points
 # as sprites (both renderers dropped every point; BW_GPU_AUDIT, 2026-10-27).
+# It also runs a program on 16 vertices at a time, which Metal's back end needs
+# to hold 60 fps in busy scenes (src/toolkit_patches/kernel/bw_vsh_batch.h;
+# BW_VSH_BATCH=0 runs one at a time).
 bw_carried_patch(xbox_kernel "src/kernel/nv2a_vsh_interp.c"
                  "af72a7f90beee744ebb34e70bbf14fd7f79bbe117f241dea7aae2d7f1272ed8a")
 

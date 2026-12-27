@@ -1167,6 +1167,43 @@ Only a broader-matrix miss activates deeper renderer work:
 The rejected lower-read quincunx variants, unbounded submissions, quality
 reductions, and unevidenced MSAA are not continuation candidates.
 
+#### Vertex programs in batches
+
+Busy fights in Remastered missions ran below 60 FPS on an Apple M5. The NV2A
+thread was the limit: in the heaviest night frames it was busy for 20.8 ms of
+a 21.2 ms frame. With the CPU load held equal, Native scale and 1x ran at the
+same 35.8 and 35.7 FPS, so the GPU was not. About 60% of the thread's time went
+to interpreting the title's vertex programs one vertex at a time.
+
+They now run on 16 vertices at a time
+([`bw_vsh_batch.h`](../../src/toolkit_patches/kernel/bw_vsh_batch.h)). Each
+pair below is the same build, with `BW_VSH_BATCH=0` for the first number. Runs
+were automated and seeded, one at a time, on the Apple M5.
+
+| Measurement | One at a time | Batches |
+| --- | ---: | ---: |
+| Synthetic program, per vertex, 256 in a draw | 158 ns | 23 ns |
+| Night battle, frames of 40,000 vertices or more | 47.9 FPS | 59.7 FPS |
+| Same frames, NV2A thread CPU time | 20.5 ms | 12.8 ms |
+| Same frames, vertex part of it | 12.55 ms | 3.45 ms |
+| Day mission, thread CPU time at 50,000 vertices | 17.31 ms | 11.57 ms |
+
+A straight-line fit gives the vertices per frame that still fit in 16.7 ms:
+35,000 to 44,000 before and 60,000 to 87,000 after in the night battle, over
+three pairs of runs, and 48,000 before and 77,000 after in the day mission.
+
+The results are the same bit for bit, apart from which NaN a NaN is. With
+`RECOMP_VSH_CHECK=1` the night battle and day mission compared 41,943,040
+batched vertices with none different. `tests/vertex_programs` compares random
+programs and whole draws, and it caught all 38 faults put into the new code on
+purpose.
+
+Limits: one Mac, two scenes, and an automated boat rather than a player. This
+does not remove the 50-75 ms frames seen when a shader is built for the first
+time. The low frame rate in the first 20 seconds of one played mission (54-57
+FPS) is not explained. Triangle assembly and the hand-off to Metal are now the
+larger parts of the thread's work.
+
 ## Private evidence index
 
 The following local artifact directory names identify the retained evidence.
@@ -1265,8 +1302,10 @@ relaunch seed.
 11. Direct package-power and temperature telemetry remains the open efficiency
    evidence item.
 12. Presentation pacing is a measured no-go. Broader qualification remains
-   dependency-blocked, and conditional vertex/GPU work activates only after
-   a valid broader-matrix miss identifies the limiter.
+   dependency-blocked, and a Metal vertex-program port or GPU work activates
+   only after a valid broader-matrix miss identifies the limiter.
+13. Vertex programs on the CPU limited busy mission scenes. Running them in
+   batches raised that limit without changing any result.
 
 Related tracked documentation:
 
